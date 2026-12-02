@@ -5,7 +5,7 @@
 //
 // Turns a pair of HP values into the characters "23/40", "7/255", "0/150" ...
 //
-// Interface is deliberately the same shape as name_rom / move_name_rom /
+// Interface is deliberately the same shape as creature_name_rom / move_name_rom /
 // string_rom -- "give me character idx, and tell me how long the whole thing
 // is" -- so hud_composer can write HP numbers with exactly the same inner loop
 // it uses for names.  Nothing here touches the per-pixel path, and the font

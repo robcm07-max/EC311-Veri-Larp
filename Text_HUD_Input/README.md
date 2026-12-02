@@ -92,6 +92,22 @@ Logical resolution **320 × 240**, font cell **8 × 8**, so the screen is exactl
 **40 columns × 30 rows**. At 640×480 each logical pixel is a 2×2 block, so the
 compositor just drops the low bit of each physical counter.
 
+The coordinates come from the rules spec section 7, "Positions in 320 x 240
+pixels", which is the shared layout sketch Persons 2 and 3 place sprites
+against. At 8 pixels per character cell:
+
+| Spec says (pixels) | In 8x8 cells | Owner |
+| --- | --- | --- |
+| enemy name/HP box at x 16, y 16 | col 2, row 2, 18 x 5 | **Person 4** |
+| player name/HP box at x 168, y 112 | col 21, row 14, 18 x 5 | **Person 4** |
+| text box at x 8, y 168, 304 wide, 64 tall | col 1, row 21, 38 x 8 | **Person 4** |
+| enemy sprite at x 208, y 16 | col 26, row 2, 8 x 8 | Person 3 |
+| player sprite at x 48, y 88 | col 6, row 11, 8 x 8 | Person 3 |
+
+The HUD claims **exactly those three rectangles** and nothing else, which
+`tb_hud_demo_top` checks pixel by pixel over whole frames. Neither sprite
+area overlaps a HUD box.
+
 This is the real output of `tb_hud_top` (box glyphs shown as `+ - |`, party
 dots as `o` active / `O` alive / `x` fainted / `_` unused):
 
@@ -99,93 +115,124 @@ dots as `o` active / `O` alive / `x` fainted / `_` unused):
       col 0         1         2         3
           0123456789012345678901234567890123456789
  row  0  |                                        |
-      1  | +--------------------+                 |   enemy info panel
-      2  | | Snorlax    oOO___  |                 |     name + party dots
-      3  | | HP [=============] |                 |     label + HP bar
-      4  | | 244/244            |                 |     numeric HP
-      5  | +--------------------+                 |
-      6  |                                        |
-      7  |                                        |   <- enemy sprite area
-      8  |                                        |      (Person 2)
+      1  |                                        |
+      2  |  +----------------+                    |   enemy box, x16 y16
+      3  |  |Snorlax   oOO___|                    |     name + party dots
+      4  |  |HP [===========]|                    |     label + HP bar
+      5  |  |244/244         |                    |     numeric HP
+      6  |  +----------------+                    |
+      7  |                                        |
+      8  |                 (enemy sprite, P3)     |
          ...                                      ...
-     15  |                                        |   <- player sprite area
-     16  |                 +--------------------+ |   player info panel
-     17  |                 | Gengar     oOO___  | |
-     18  |                 | HP [=============] | |
-     19  |                 | 200/200            | |
-     20  |                 +--------------------+ |
-     21  |                                        |
-     22  |                                        |
-     23  |+--------------------------------------+|   message box, ONE line
-     24  ||What will Gengar do?                  ||     38 columns of text
-     25  |+--------------------------------------+|
-     26  |+--------------------------------------+|   move menu, 2 x 2 grid
-     27  ||> Lick               Shadow Ball      ||     (MENU state only)
-     28  ||  Dream Eater        Nasty Plot       ||
-     29  |+--------------------------------------+|
+     11  |   (player sprite, P3)                  |
+     12  |                                        |
+     13  |                                        |
+     14  |                     +----------------+ |   player box, x168 y112
+     15  |                     |Gengar    oOO___| |
+     16  |                     |HP [===========]| |
+     17  |                     |200/200         | |
+     18  |                     +----------------+ |
+     19  |                                        |
+     20  |                                        |
+     21  | +------------------------------------+ |   text box, x8 y168
+     22  | |                                    | |     304 x 64
+     23  | |What will Gengar do?                | |     message, 36 columns
+     24  | |                                    | |
+     25  | | > Lick              Shadow Ball    | |     move slots 0 and 1
+     26  | |   Dream Eater       Nasty Plot     | |     move slots 2 and 3
+     27  | |                                    | |
+     28  | +------------------------------------+ |
+     29  |                                        |
 ```
 
-Two details here come straight from the rules spec rather than from taste:
+Three details come straight from the spec rather than from taste:
 
-- **The message box is one line.** The spec fixes a message at ASCII, one
-  line, at most **36 characters** once the names are substituted (longest real
-  case **32**). The text column is 38, so there is margin, and
-  `gen_messages.py` refuses to generate a message that would exceed 36.
+- **One bottom box, not two.** The spec gives a single text box 304 x 64, so
+  the message line *and* the 2 x 2 move menu live inside it.
+- **The message is one line of at most 36 characters** (longest real case
+  32). The text column is exactly 36, and `gen_messages.py` refuses to
+  generate a message that would exceed it.
 - **The move menu is a 2 x 2 grid**, with slot *k* at grid row `k[1]` and grid
   column `k[0]`, reading `move_name_rom[{player_creature, k}]`.
+
+### The creature roster
+
+Both name ROMs are **generated from `csv_stuff/`**, so the HUD can never drift
+from the data Persons 1 and 3 use. The six creatures and all 24 move names
+match the rules spec section 3 and 4 exactly; `tb_hud_top` asserts the
+rendered names on screen.
+
+| ID | Name | Team (spec section 1) | Moves (slots 0–3) |
+| --- | --- | --- | --- |
+| 0 | Gengar | **Player, 1st** | Lick, Shadow Ball, Dream Eater, Nasty Plot |
+| 1 | Lickitung | Enemy, 2nd | Lick, Stomp, Power Whip, Howl |
+| 2 | Snorlax | **Enemy, 1st** | Tackle, Body Slam, Hyper Beam, Belly Drum |
+| 3 | Pikachu | Player, 2nd | Quick Attack, Thunderbolt, Thunder, Work Up |
+| 4 | Wobbuffet | Enemy, 3rd | Counter, Mirror Coat, Destiny Bond, Meditate |
+| 5 | Caterpie | Player, 3rd | Tackle, Bug Bite, Struggle Bug, Sharpen |
+| 6, 7 | *not creatures* | — | — |
+
+`move_id = {creature_id[2:0], slot[1:0]}`, so Gengar's moves are 0–3,
+Lickitung's 4–7, and so on up to Caterpie's 20–23.
+
+**IDs 6 and 7 render as nothing.** The spec says "everything that reads an ID
+must treat them as empty", so `creature_name_rom` and `move_name_rom` return a
+space with length 0 for them, and the HUD prints a blank name, four blank
+move slots and an empty `{MON}` rather than garbage. `tb_hud_top` checks both
+IDs and all four of their move slots.
 
 ### What each `game_state` shows
 
 Straight from the spec's `game_state` table:
 
-| `game_state` | Name | HP panels | Move menu | Message box |
+| `game_state` | Name | HP panels | Move menu | Message |
 | --- | --- | --- | --- | --- |
-| 0 | TITLE | **no** | no | yes (title text) |
-| 1 | MENU | yes | **yes** | yes (prompt) |
+| 0 | TITLE | **no** | no | title text |
+| 1 | MENU | yes | **yes** | prompt |
 | 2 | MESSAGE | yes | no | yes |
-| 3 | WIN | yes | no | yes (win message) |
-| 4 | LOSE | yes | no | yes (lose message) |
+| 3 | WIN | yes | no | win message |
+| 4 | LOSE | yes | no | lose message |
 
 The spec lists "HP bars" for WIN and LOSE, so the info panels — which carry
 the bars, the names and the numbers together — stay up for every state except
-the title screen. On TITLE the panels, the names, the HP numbers, the party
-dots and the HP bars are all suppressed, leaving background plus title text.
-`tb_hud_top` checks each of these.
+the title screen. On TITLE the panels, names, HP numbers, party dots and HP
+bars are all suppressed, leaving background plus title text. `tb_hud_top`
+checks each of these.
 
-### Coordinates, in logical pixels
+### Every HUD element, in cells and pixels
 
 | Element | Cells (col, row) | Pixels (x, y) |
 | --- | --- | --- |
-| Enemy info panel | 1–22, 1–5 | 8–183, 8–47 |
-| Enemy name | 3–11, 2 | 24–95, 16–23 |
-| Enemy party dots | 14–19, 2 | 112–159, 16–23 |
-| Enemy HP bar | — | **48–167, 25–30** |
-| Enemy HP numbers | 3–9, 4 | 24–79, 32–39 |
-| Player info panel | 17–38, 16–20 | 136–311, 128–167 |
-| Player name | 19–27, 17 | 152–223, 136–143 |
-| Player party dots | 30–35, 17 | 240–287, 136–143 |
-| Player HP bar | — | **176–295, 145–150** |
-| Player HP numbers | 19–25, 19 | 152–207, 152–159 |
-| Message box | 0–39, 23–25 | 0–319, 184–207 |
-| Message text (one line, 38 cols) | 1–38, 24 | 8–311, 192–199 |
-| Menu box (MENU state only) | 0–39, 26–29 | 0–319, 208–239 |
-| Menu cursor, slot 0 / 1 | 1 / 20, 27 | 8–15 / 160–167, 216–223 |
-| Menu cursor, slot 2 / 3 | 1 / 20, 28 | 8–15 / 160–167, 224–231 |
-| Menu move name, slot 0 / 1 | 3–14 / 22–33, 27 | 24–119 / 176–271, 216–223 |
-| Menu move name, slot 2 / 3 | 3–14 / 22–33, 28 | 24–119 / 176–271, 224–231 |
+| Enemy info panel | 2–19, 2–6 | 16–159, 16–55 |
+| Enemy name | 3–12, 3 | 24–103, 24–31 |
+| Enemy party dots | 13–18, 3 | 104–151, 24–31 |
+| Enemy HP bar | 24–127, 17–22 (px) | 24–127, 17–22 |
+| Enemy HP numbers | 3–9, 5 | 24–79, 40–47 |
+| Player info panel | 21–38, 14–18 | 168–311, 112–151 |
+| Player name | 22–31, 15 | 176–255, 120–127 |
+| Player party dots | 32–37, 15 | 256–303, 120–127 |
+| Player HP bar | 176–279, 113–118 (px) | 176–279, 113–118 |
+| Player HP numbers | 22–28, 17 | 176–231, 136–143 |
+| Text box (message + menu) | 1–38, 21–28 | 8–311, 168–231 |
+| Message text (one line, 36 cols) | 2–37, 23 | 16–303, 184–191 |
+| Menu cursor, slot 0 / 1 | 3 / 21, 25 | 24–31 / 168–175, 200–207 |
+| Menu cursor, slot 2 / 3 | 3 / 21, 26 | 24–31 / 168–175, 208–215 |
+| Menu move name, slot 0 / 1 | 5–16 / 23–34, 25 | 40–135 / 184–279, 200–207 |
+| Menu move name, slot 2 / 3 | 5–16 / 23–34, 26 | 40–135 / 184–279, 208–215 |
 
-### Space left for Person 2
+### Space left for Person 2 and Person 3
 
-The HUD claims **896 000** of the 2 150 400 visible pixels over 4 frames
-(≈ 42 %); the rest is free for the background and sprites. `tb_hud_demo_top`
-asserts that `hud_on` is never set outside the four rectangles above.
+The HUD claims **only the three rectangles** in the table at the top of this
+section, and `tb_hud_demo_top` asserts over whole frames that `hud_on` is
+never set outside them. Everything else is free for the background and
+sprites.
 
-Suggested sprite boxes that do not collide with any HUD element:
+The spec's own sprite positions fit without touching a HUD box:
 
-| | Cells | Pixels |
-| --- | --- | --- |
-| Enemy sprite | cols 24–38, rows 1–14 | 192–311, 8–119 |
-| Player sprite | cols 1–15, rows 7–15 | 8–127, 56–127 |
+| | Spec position | Cells | Clash with the HUD? |
+| --- | --- | --- | --- |
+| Enemy sprite (64x64) | x 208, y 16 | cols 26–33, rows 2–9 | none |
+| Player sprite (64x64) | x 48, y 88 | cols 6–13, rows 11–18 | none |
 
 ---
 
@@ -262,6 +309,22 @@ decision. This only remembers which of the four rows the arrow is on.
 input, so the buttons can replace the four slide switches without touching the
 FSM. It is held (not pulsed) because `main_fsm` samples it as a level, and it
 is cleared again as soon as the FSM leaves the menu state.
+
+### 4.3b `cursor_from_switches` — switches → cursor
+
+Spec v2 says the chosen slot "comes from the move switches" today, and
+`main_fsm` has no `menu_cursor` output. This module is a copy of the FSM's
+own priority encoder (lowest switch on wins), so the arrow drawn on screen
+always points at the move the FSM would actually play. No state, no
+decisions — just the one expression, verified against a copy of it for all 16
+switch patterns.
+
+| Port | Dir | Width | Meaning |
+| --- | --- | --- | --- |
+| `selection` | in | 4 | `main_fsm`'s `selection` input (SW[3:0]) |
+| `hold_cursor` | in | 2 | shown while no switch is on |
+| `menu_cursor` | out | 2 | drives the HUD arrow |
+| `armed` | out | 1 | high when a switch really is on |
 
 ### 4.4 `font_rom` — the 8×8 font
 
@@ -410,7 +473,7 @@ is clamped, `hp_max == 0` is safe. Longest result is `"255/255"` = 7 chars.
 Tested values include 0, 1, 9, 10, 23, 40, 99, 100, 255 and every real max-HP
 from `FSM_Verilog/stats_rom.v`.
 
-### 4.11 `name_rom`, `move_name_rom` — generated from the CSVs
+### 4.11 `creature_name_rom`, `move_name_rom` — generated from the CSVs
 
 **Generated** by `scripts/gen_name_roms.py` straight out `csv_stuff/stats.csv`
 and `csv_stuff/moves.csv`, so the HUD text can never drift away from the data
@@ -418,7 +481,7 @@ the rest of the team uses. Re-run the script after editing a CSV.
 
 | | Index | Range | Longest name |
 | --- | --- | --- | --- |
-| `name_rom` | creature id (`arg_a`, `p_id`, `e_id`) | 0–5 | `Lickitung` (9) |
+| `creature_name_rom` | creature id (`arg_a`, `p_id`, `e_id`) | 0–5 | `Lickitung` (9) |
 | `move_name_rom` | global move id (`arg_b`) | 0–23 | `Destiny Bond` (12) |
 
 The global move id convention is **`main_fsm`'s own**: `arg_b = {creature_id,
@@ -439,7 +502,7 @@ does string concatenation**.
 | --- | --- |
 | 0 `KIND_END` | end of message |
 | 1 `KIND_LIT` | fixed text, `str_id` selects it from `string_rom` |
-| 2 `KIND_MON` | the creature named by `arg_a` → `name_rom` |
+| 2 `KIND_MON` | the creature named by `arg_a` → `creature_name_rom` |
 | 3 `KIND_MOVE` | the move named by `arg_b` → `move_name_rom` |
 
 `space_before` puts one space in front of the token, unless it lands at the
@@ -499,7 +562,7 @@ longest rendered message: 32 chars (limit 36) -- MSG_ENEMY_USED
 
 which matches the spec's own "the longest case is 32". So a reworded message
 can never silently overflow the box. Names are inserted at their true length —
-`name_rom` returns a length alongside each character, so trailing spaces are
+`creature_name_rom` returns a length alongside each character, so trailing spaces are
 trimmed exactly as the spec requires.
 
 ### 4.13 `party_indicators`, `party_from_faints`
@@ -681,18 +744,48 @@ hud_top u_hud (
     .hud_x(hud_x), .hud_y(hud_y), .hud_busy());
 ```
 
+### Things I found in the planning document that are not mine to fix
+
+Flagging these rather than editing other people's files:
+
+1. **`main_fsm.v` never drives `e_id`.** There is an `assign p_id = p_id_r;`
+   but no `assign e_id = e_id_r;`, and the enemy `case`'s `default` branch
+   assigns `p_id_r` instead of `e_id_r`. So `e_id` floats and the HUD will
+   print a blank or garbled enemy name through no fault of the HUD. Person 1
+   already lists this as known issue 1 in spec v2 section 10 — it just has to
+   actually get fixed before integration, or the enemy panel looks broken.
+2. **`csv_stuff/stats.csv` has Wobbuffet at HP 256**, but the spec says
+   **255** (and 256 does not fit in the 8-bit HP the code uses — it wraps to
+   0). `FSM_Verilog/stats_rom.v` already has 255, so only the CSV and the
+   root `stats_rom.v` generated from it are wrong. This does not affect the
+   HUD, which only reads names from the CSV, but it will affect Person 1's
+   generated stats ROM.
+3. **`csv_stuff/moves.csv` has the v1 move powers** (varied per creature),
+   while spec v2 section 4 proposes the same 40 / 60 / 80 for everyone. The
+   **names are identical in both**, so the HUD is unaffected either way —
+   Person 1 just needs to decide which power set is final.
+4. **HP width.** Spec v1 said HP is 9 bits; spec v2 says 8 bits "in the
+   current code", which matches `main_fsm`. The HUD takes `HP_W` as a
+   parameter and defaults to 8, so either choice works with no edit.
+
 **One thing to agree with Person 1:** **reset moves from BTNU to BTNR**, so
 BTNU is free for the menu cursor. That is a change in the *integration top
 level*, not in `main_fsm.v`.
 
-Two optional improvements, neither of which blocks anything:
+Three optional improvements, none of which blocks anything:
 
 - Publishing a real `alive_player` / `alive_enemy` vector would let us delete
   `party_from_faints`.
 - `main_fsm.v`'s current `localparam` list stops at `MSG_LOSE = 16`. The spec
   also defines `MSG_RESTART = 17` (`Press SELECT to play again`), which this
   subsystem already renders — the FSM just needs to emit it on the WIN/LOSE
-  screens for it to appear.
+  screens for it to appear. Spec v2 notes it is "defined but the FSM does not
+  send it yet".
+- Adding a real `menu_cursor[1:0]` output to `main_fsm` would let us drop
+  `cursor_from_switches`. Until then that module mirrors the FSM's own
+  `sel_move` priority encoder, so the on-screen arrow always points at the
+  move the FSM would actually play — `tb_cursor_from_switches` checks all 16
+  switch patterns against a copy of the FSM's expression.
 
 ### 6.2 With Person 2's VGA compositor
 
@@ -759,6 +852,7 @@ message ID as it renders.
 | Testbench | What it verifies |
 | --- | --- |
 | `tb_button_input` | reset; a clean press; a **bouncing** press; a **long** press (no repeat); release and re-press; a glitch shorter than the debounce time; all four buttons at once; reset mid-press; and that a pulse is never wider than one clock |
+| `tb_cursor_from_switches` | all 16 switch patterns x 4 hold values, against a verbatim copy of `main_fsm`'s own `sel_move` expression | PASS |
 | `tb_menu_nav` | reset state; up/down stepping; wrap in both directions; the one-hot `selection`; that it is held not pulsed; `back` withdrawing it; the cursor frozen outside the menu |
 | `tb_text_renderer` | font orientation, row order and bit order against known glyphs; **every pixel** of a rendered screen against an independent golden model; pipeline alignment via `x_dly`/`y_dly`; blanking outside 320×240 |
 | `tb_string_renderer` | the `HELLO WORLD` demo; three strings at three positions plus a single character; exact start/end cells; uppercase, lowercase, digits, `/`, `%`, `-` |
@@ -919,7 +1013,7 @@ or move change. The message wording lives in `gen_messages.py`.
 | `text_buffer` | 1200 × 8 bits → **1 block RAM** |
 | `font_rom` | 1024 × 8 bits → **1 block RAM** (or distributed ROM) |
 | `hp_bar` × 2 | one 16-bit shift-subtract divider each, plus compares |
-| `name_rom` / `move_name_rom` / `string_rom` / `message_rom` | small LUT case statements |
+| `creature_name_rom` / `move_name_rom` / `string_rom` / `message_rom` | small LUT case statements |
 | `hud_composer` | one small FSM, a handful of counters |
 | per-pixel logic | two RAM reads, one 8-to-1 mux, a few compares |
 

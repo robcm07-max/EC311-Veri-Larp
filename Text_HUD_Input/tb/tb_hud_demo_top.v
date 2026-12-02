@@ -129,8 +129,7 @@ module tb_hud_demo_top;
                 // the HUD must only claim pixels inside one of its four boxes
                 if (!(in_enemy_panel(dut.hud_x, dut.hud_y) ||
                       in_player_panel(dut.hud_x, dut.hud_y) ||
-                      in_msg_box(dut.hud_x, dut.hud_y) ||
-                      in_menu_box(dut.hud_x, dut.hud_y))) begin
+                      in_msg_box(dut.hud_x, dut.hud_y))) begin
                     if (stray < 10)
                         $display("FAIL: HUD claimed (%0d,%0d), which is outside every panel",
                                  dut.hud_x, dut.hud_y);
@@ -143,28 +142,26 @@ module tb_hud_demo_top;
         end
     end
 
-    // the four HUD rectangles, in logical pixels (cells * 8)
+    // The three HUD rectangles, in logical pixels, exactly as the rules spec
+    // section 7 places them.  The move menu lives INSIDE the text box, so
+    // there is no fourth rectangle.
+    //   enemy box  x 16,  y 16   18 x 5 cells  -> 144 x 40 px
+    //   player box x 168, y 112  18 x 5 cells  -> 144 x 40 px
+    //   text box   x 8,   y 168  38 x 8 cells  -> 304 x 64 px
     function in_enemy_panel;
         input [8:0] px, py;
-        begin in_enemy_panel = (px >=   8) && (px < 184) &&
-                               (py >=   8) && (py <  48); end
+        begin in_enemy_panel = (px >=  16) && (px < 160) &&
+                               (py >=  16) && (py <  56); end
     endfunction
     function in_player_panel;
         input [8:0] px, py;
-        begin in_player_panel = (px >= 136) && (px < 312) &&
-                                (py >= 128) && (py < 168); end
+        begin in_player_panel = (px >= 168) && (px < 312) &&
+                                (py >= 112) && (py < 152); end
     endfunction
-    // message box: cols 0..39, rows 23..25  (one line of text)
     function in_msg_box;
         input [8:0] px, py;
-        begin in_msg_box = (px >= 0) && (px < 320) &&
-                           (py >= 184) && (py < 208); end
-    endfunction
-    // 2 x 2 move grid: cols 0..39, rows 26..29, MENU state only
-    function in_menu_box;
-        input [8:0] px, py;
-        begin in_menu_box = (px >= 0) && (px < 320) &&
-                            (py >= 208) && (py < 240); end
+        begin in_msg_box = (px >=   8) && (px < 312) &&
+                           (py >= 168) && (py < 232); end
     endfunction
 
     task wait_frames;
@@ -282,10 +279,10 @@ module tb_hud_demo_top;
         // and the arrow really moved in the character screen
         wait_frames(2);
         // slot 1 of the 2 x 2 grid is grid row 0, right column:
-        // character row 27, cursor column 1 + 19 = 20
-        if (dut.u_hud.u_buffer.mem[27 * 40 + 20] !== 8'h10) begin
+        // character row 25, cursor column MSG_C + 2 + MENU_PITCH = 1 + 2 + 18
+        if (dut.u_hud.u_buffer.mem[25 * 40 + 21] !== 8'h10) begin
             $display("FAIL: the arrow did not move to menu slot 1 (cell holds 0x%02X)",
-                     dut.u_hud.u_buffer.mem[27 * 40 + 20]);
+                     dut.u_hud.u_buffer.mem[25 * 40 + 21]);
             errors = errors + 1;
         end else begin
             $display("  ok : the arrow glyph moved to menu slot 1 on screen");

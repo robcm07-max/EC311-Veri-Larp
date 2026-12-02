@@ -63,33 +63,39 @@ module hud_top #(
     parameter AW          = 11,
 
     // ---- layout in character cells (must match hud_composer) -------------
-    parameter EP_C        = 1,
-    parameter EP_R        = 1,
-    parameter PP_C        = 17,
-    parameter PP_R        = 16,
-    parameter PANEL_W     = 22,
+    // Screen layout from the rules spec section 7, in 8x8 character cells:
+    //   enemy box  x 16,  y 16                  -> col 2,  row 2,  18 x 5
+    //   player box x 168, y 112                 -> col 21, row 14, 18 x 5
+    //   text box   x 8, y 168, 304 wide, 64 tall-> col 1,  row 21, 38 x 8
+    parameter EP_C        = 2,
+    parameter EP_R        = 2,
+    parameter PP_C        = 21,
+    parameter PP_R        = 14,
+    parameter PANEL_W     = 18,
     parameter PANEL_H     = 5,
-    parameter NAME_DC     = 2,
-    parameter PARTY_DC    = 13,
-    parameter HPN_DC      = 2,
-    parameter MSG_C       = 0,
-    parameter MSG_R       = 23,
-    parameter MSG_H       = 3,     // border, one line of text, border
-    parameter MSG_W       = 40,
-    parameter MENU_C      = 0,     // 2 x 2 move grid, below the message box
-    parameter MENU_R      = 26,
-    parameter MENU_W      = 40,
-    parameter MENU_H      = 4,
+    // Offsets inside the 18-cell-wide panel (cells 0 and 17 are the border):
+    //   row+1 : name (1..10)   party dots (11..16)
+    //   row+2 : "HP" (1..2)    HP bar     (from cell 4)
+    //   row+3 : HP numbers (1..7)
+    parameter NAME_DC     = 1,
+    parameter PARTY_DC    = 11,
+    parameter HPN_DC      = 1,
+    parameter MSG_C       = 1,     // the one bottom text box: it holds the
+    parameter MSG_R       = 21,    // message line AND the 2 x 2 move grid
+    parameter MSG_H       = 8,
+    parameter MSG_W       = 38,
 
     // ---- HP bar geometry, in logical pixels ------------------------------
     // The bars sit on panel row +2, to the right of the "HP" label:
     //   enemy : cells (EP_C+5 .. EP_C+19, EP_R+2)
     //   player: cells (PP_C+5 .. PP_C+19, PP_R+2)
-    parameter BAR_W       = 120,
+    // The bar sits on the "HP" row, starting after the label (panel cell 4)
+    // and running to the last content cell (16), so 13 cells = 104 pixels.
+    parameter BAR_W       = 104,
     parameter BAR_H       = 6,
-    parameter E_BAR_X     = (EP_C + 5) * 8,
+    parameter E_BAR_X     = (EP_C + 4) * 8,
     parameter E_BAR_Y     = (EP_R + 2) * 8 + 1,
-    parameter P_BAR_X     = (PP_C + 5) * 8,
+    parameter P_BAR_X     = (PP_C + 4) * 8,
     parameter P_BAR_Y     = (PP_R + 2) * 8 + 1,
 
     parameter SLOTS       = 6,
@@ -165,7 +171,6 @@ module hud_top #(
         .PANEL_W(PANEL_W), .PANEL_H(PANEL_H),
         .NAME_DC(NAME_DC), .PARTY_DC(PARTY_DC), .HPN_DC(HPN_DC),
         .MSG_C(MSG_C), .MSG_R(MSG_R), .MSG_H(MSG_H), .MSG_W(MSG_W),
-        .MENU_C(MENU_C), .MENU_R(MENU_R), .MENU_W(MENU_W), .MENU_H(MENU_H),
         .SLOTS(SLOTS), .HP_W(HP_W)
     ) u_composer (
         .clk(clk), .rst(rst),
@@ -240,11 +245,13 @@ module hud_top #(
         end
     endfunction
 
+    // The HUD claims exactly three rectangles: the two info panels and the
+    // bottom text box (which contains the move menu).  Everything else on
+    // screen belongs to Person 2's background and Person 3's sprites.
     wire panel_hit =
           (s_show_panels & in_box_px(x_d, y_d, EP_C, EP_R, PANEL_W, PANEL_H))
         | (s_show_panels & in_box_px(x_d, y_d, PP_C, PP_R, PANEL_W, PANEL_H))
-        | in_box_px(x_d, y_d, MSG_C, MSG_R, MSG_W, MSG_H)
-        | (s_menu_active & in_box_px(x_d, y_d, MENU_C, MENU_R, MENU_W, MENU_H));
+        | in_box_px(x_d, y_d, MSG_C, MSG_R, MSG_W, MSG_H);
 
     // ------------------------------------------------------- layer mux ----
     wire bar_any = e_bar_frame | e_bar_fill | e_bar_empty |

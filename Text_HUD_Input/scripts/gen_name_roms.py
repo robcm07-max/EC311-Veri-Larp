@@ -10,6 +10,13 @@ Index conventions (taken from FSM_Verilog/main_fsm.v, do not change them here):
   creature id  : 3 bits, 0..5         -- main_fsm arg_a / p_id / e_id
   global move id: 5 bits, 0..23       -- main_fsm arg_b = {creature_id, move_slot}
                                          i.e. move id = creature_id*4 + slot
+
+Module names follow the ROM contract the rules spec sets out for Persons 1, 3
+and 4:  creature_name_rom[creature_id] and move_name_rom[move_id].
+
+IDs 6 and 7 are NOT creatures, and move ids 24..31 are theirs, so the spec
+says everything that reads an ID must treat them as empty.  Both ROMs return
+a space with length 0 for those, which renders as nothing at all.
 """
 
 import csv
@@ -96,7 +103,7 @@ def main():
 
     print("longest creature name = %d, longest move name = %d" % (cmax, mmax))
 
-    emit_rom(os.path.join(RTL, "name_rom.v"), "name_rom",
+    emit_rom(os.path.join(RTL, "creature_name_rom.v"), "creature_name_rom",
              id_width=3, idx_width=4, max_len=cmax,
              names=creatures, id_label="creature id 0..5")
 

@@ -70,42 +70,54 @@ module hud_composer #(
     parameter AW          = 11,
 
     // ---- layout, in character cells (see the README for the picture) -----
-    parameter EP_C        = 1,    // enemy  info panel, top-left cell
-    parameter EP_R        = 1,
-    parameter PP_C        = 17,   // player info panel, top-left cell
-    parameter PP_R        = 16,
-    parameter PANEL_W     = 22,
+    // Screen layout, from the rules spec section 7 ("Positions in 320 x 240
+    // pixels"), converted from pixels at 8 pixels per character cell:
+    //     enemy box  x 16,  y 16   -> col 2,  row 2
+    //     player box x 168, y 112  -> col 21, row 14
+    //     text box   x 8,   y 168, 304 wide, 64 tall -> col 1, row 21, 38 x 8
+    // These are parameters, so if Person 2 or Person 3 moves something, the
+    // HUD follows without an edit in here.
+    parameter EP_C        = 2,    // enemy  info panel, top-left cell
+    parameter EP_R        = 2,
+    parameter PP_C        = 21,   // player info panel, top-left cell
+    parameter PP_R        = 14,
+    parameter PANEL_W     = 18,
     parameter PANEL_H     = 5,
-    parameter NAME_DC     = 2,    // name   offset inside a panel
-    parameter PARTY_DC    = 13,   // party dots offset inside a panel
-    parameter HPN_DC      = 2,    // HP numbers offset inside a panel
+    // Offsets inside an 18-cell-wide panel: cell 0 and 17 are the border, so
+    // the usable content is cells 1..16.
+    //   row+1 :  name (1..10)                party dots (11..16)
+    //   row+2 :  "HP" (1..2)                 HP bar      (4..16, in pixels)
+    //   row+3 :  HP numbers "244/244" (1..7)
+    parameter NAME_DC     = 1,    // name   offset inside a panel
+    parameter PARTY_DC    = 11,   // party dots offset inside a panel
+    parameter HPN_DC      = 1,    // HP numbers offset inside a panel
 
-    // Message box.  The rules spec fixes a message at ONE line of at most 36
-    // characters once the names are substituted, so the box is three rows
-    // (border, text, border) and the text column is 38 wide -- two to spare.
-    parameter MSG_C       = 0,
-    parameter MSG_R       = 23,
-    parameter MSG_H       = 3,
-    parameter MSG_W       = 40,
+    // The spec's text box: x 8, y 168, 304 wide, 64 tall -- one box that holds
+    // BOTH the message line and the 2 x 2 move menu.  The message is one line
+    // of at most 36 characters, and the text column here is exactly 36.
+    parameter MSG_C       = 1,
+    parameter MSG_R       = 21,
+    parameter MSG_H       = 8,
+    parameter MSG_W       = 38,
     parameter MSG_TEXT_DC = 1,
-    parameter MSG_TEXT_DR = 1,
+    parameter MSG_TEXT_DR = 2,    // message sits on row 23
     parameter MSG_LINES   = 1,
 
-    // Move menu, drawn below the message box in the MENU state only.  The
-    // spec asks for the four moves in a 2 x 2 grid, so slot k sits at grid
-    // row k[1] and grid column k[0]:
-    //        +--------------------------------------+
-    //        | > Lick             Shadow Ball        |
-    //        |   Dream Eater      Nasty Plot         |
-    //        +--------------------------------------+
-    parameter MENU_C      = 0,
-    parameter MENU_R      = 26,
-    parameter MENU_W      = 40,
-    parameter MENU_H      = 4,
-    parameter MENU_DR     = 1,    // first grid row inside the box
-    parameter MENU_CUR_DC = 1,    // cursor arrow column of the left cell
-    parameter MENU_NAME_DC= 3,    // move name column of the left cell
-    parameter MENU_PITCH  = 19,   // cells from the left column to the right
+    // The 2 x 2 move grid lives INSIDE the text box, below the message line,
+    // so there is one bordered box along the bottom exactly as the spec's
+    // layout describes.  Slot k sits at grid row k[1], grid column k[0]:
+    //        +------------------------------------+
+    //        |                                    |
+    //        | Gengar used Shadow Ball!           |   message, row 23
+    //        |                                    |
+    //        |  > Lick            Shadow Ball     |   slots 0 and 1, row 25
+    //        |    Dream Eater     Nasty Plot      |   slots 2 and 3, row 26
+    //        |                                    |
+    //        +------------------------------------+
+    parameter MENU_R      = 25,   // first grid row (absolute, inside the box)
+    parameter MENU_CUR_DC = 2,    // cursor arrow column, relative to MSG_C
+    parameter MENU_NAME_DC= 4,    // move name column, relative to MSG_C
+    parameter MENU_PITCH  = 18,   // cells from the left cell to the right
 
     // ---- field widths ----------------------------------------------------
     parameter NAME_W      = 9,    // longest creature name ("Lickitung")
@@ -204,9 +216,9 @@ module hud_composer #(
     // ------------------------------------------------- data source ROMs ---
     wire [7:0] e_name_ch, p_name_ch, mon_ch;
     wire [3:0] e_name_len, p_name_len, mon_len;
-    name_rom u_ename (.id(s_e_id),  .idx(si),  .ch(e_name_ch), .len(e_name_len));
-    name_rom u_pname (.id(s_p_id),  .idx(si),  .ch(p_name_ch), .len(p_name_len));
-    name_rom u_mon   (.id(s_arg_a), .idx(ci),  .ch(mon_ch),    .len(mon_len));
+    creature_name_rom u_ename (.id(s_e_id),  .idx(si),  .ch(e_name_ch), .len(e_name_len));
+    creature_name_rom u_pname (.id(s_p_id),  .idx(si),  .ch(p_name_ch), .len(p_name_len));
+    creature_name_rom u_mon   (.id(s_arg_a), .idx(ci),  .ch(mon_ch),    .len(mon_len));
 
     // menu move names: the four moves of the player's active creature.
     // main_fsm's global move id is {creature_id, move_slot} -- see move_rom.v
@@ -309,17 +321,15 @@ module hud_composer #(
             end
             if (g == 8'h00)
                 g = box_glyph(r, c, MSG_R, MSG_C, MSG_H, MSG_W);
-            if (g == 8'h00 && menu)
-                g = box_glyph(r, c, MENU_R, MENU_C, MENU_H, MENU_W);
             if (g == 8'h00)
                 g = G_BLANK;
 
             // the two fixed "HP" labels sit inside the panels
             if (panels) begin
-                if (r == EP_R + 2 && c == EP_C + 2) g = "H";
-                if (r == EP_R + 2 && c == EP_C + 3) g = "P";
-                if (r == PP_R + 2 && c == PP_C + 2) g = "H";
-                if (r == PP_R + 2 && c == PP_C + 3) g = "P";
+                if (r == EP_R + 2 && c == EP_C + 1) g = "H";
+                if (r == EP_R + 2 && c == EP_C + 2) g = "P";
+                if (r == PP_R + 2 && c == PP_C + 1) g = "H";
+                if (r == PP_R + 2 && c == PP_C + 2) g = "P";
             end
 
             frame_char = g;
@@ -504,12 +514,12 @@ module hud_composer #(
             P_MENU: begin
                 we <= 1'b1;
                 if (si == 4'd0) begin
-                    waddr <= cell_addr(MENU_R + MENU_DR + {4'd0, mrow[1]},
-                                       MENU_C + MENU_CUR_DC + grid_dc);
+                    waddr <= cell_addr(MENU_R + {4'd0, mrow[1]},
+                                       MSG_C + MENU_CUR_DC + grid_dc);
                     wdata <= (mrow == s_menu_cursor) ? G_ARROW : G_BLANK;
                 end else begin
-                    waddr <= cell_addr(MENU_R + MENU_DR + {4'd0, mrow[1]},
-                                       MENU_C + MENU_NAME_DC + grid_dc
+                    waddr <= cell_addr(MENU_R + {4'd0, mrow[1]},
+                                       MSG_C + MENU_NAME_DC + grid_dc
                                        + {2'd0, (si - 4'd1)});
                     wdata <= ((si - 4'd1) < menu_mv_len) ? menu_mv_ch : G_BLANK;
                 end

@@ -26,12 +26,14 @@ module tb_hud_top;
 
     localparam COLS = 40, ROWS = 30;
     // layout constants, must match hud_top's defaults
-    localparam EP_C = 1,  EP_R = 1,  PP_C = 17, PP_R = 16;
-    localparam NAME_DC = 2, PARTY_DC = 13, HPN_DC = 2;
-    localparam MSG_R = 23, MSG_TEXT_R = 24, MSG_LINES = 1;
-    // 2 x 2 move grid: slot k is at grid row k[1], grid column k[0]
-    localparam MENU_C = 0, MENU_R = 26, MENU_ROW0 = 27, MENU_PITCH = 19;
-    localparam MENU_CUR_C = MENU_C + 1, MENU_NAME_C = MENU_C + 3;
+    localparam EP_C = 2,  EP_R = 2,  PP_C = 21, PP_R = 14;
+    localparam NAME_DC = 1, PARTY_DC = 11, HPN_DC = 1;
+    // spec: text box at x 8, y 168, 304 wide, 64 tall -> col 1, row 21, 38 x 8
+    localparam MSG_C = 1, MSG_R = 21, MSG_H = 8, MSG_W = 38;
+    localparam MSG_TEXT_R = MSG_R + 2, MSG_TEXT_C = MSG_C + 1, MSG_LINES = 1;
+    // the 2 x 2 move grid lives inside that same box
+    localparam MENU_ROW0 = 25, MENU_PITCH = 18;
+    localparam MENU_CUR_C = MSG_C + 2, MENU_NAME_C = MSG_C + 4;
 
     reg clk = 1'b0;
     reg rst = 1'b1;
@@ -194,26 +196,26 @@ module tb_hud_top;
         begin
             // the frame rows of the message box must still be frame glyphs,
             // i.e. the message never spills out of its box
-            for (c = 1; c < 39; c = c + 1) begin
+            for (c = MSG_C + 1; c < MSG_C + MSG_W - 1; c = c + 1) begin
                 if (cell_at(MSG_R, c) !== 8'h18) begin
                     $display("FAIL: message spilled onto the box top at col %0d", c);
                     errors = errors + 1;
                 end
             end
             for (r = MSG_TEXT_R; r < MSG_TEXT_R + MSG_LINES; r = r + 1) begin
-                if (cell_at(r, 0) !== 8'h19) begin
+                if (cell_at(r, MSG_C) !== 8'h19) begin
                     $display("FAIL: message spilled onto the left border, row %0d", r);
                     errors = errors + 1;
                 end
-                if (cell_at(r, 39) !== 8'h19) begin
+                if (cell_at(r, MSG_C + MSG_W - 1) !== 8'h19) begin
                     $display("FAIL: message spilled onto the right border, row %0d", r);
                     errors = errors + 1;
                 end
             end
             // and the bottom border of the box is intact, i.e. the message
             // really did stay on its single line
-            for (c = 1; c < 39; c = c + 1) begin
-                if (cell_at(MSG_R + 2, c) !== 8'h18) begin
+            for (c = MSG_C + 1; c < MSG_C + MSG_W - 1; c = c + 1) begin
+                if (cell_at(MSG_R + MSG_H - 1, c) !== 8'h18) begin
                     $display("FAIL: message spilled onto the box bottom at col %0d", c);
                     errors = errors + 1;
                 end
@@ -250,8 +252,8 @@ module tb_hud_top;
         expect_text(PP_R + 1, PP_C + NAME_DC, 6, "Gengar");
         expect_text(EP_R + 3, EP_C + HPN_DC, 7, "244/244");
         expect_text(PP_R + 3, PP_C + HPN_DC, 7, "200/200");
-        expect_text(EP_R + 2, EP_C + 2, 2, "HP");
-        expect_text(PP_R + 2, PP_C + 2, 2, "HP");
+        expect_text(EP_R + 2, EP_C + 1, 2, "HP");
+        expect_text(PP_R + 2, PP_C + 1, 2, "HP");
 
         // Gengar's four moves, from csv_stuff/moves.csv ids 0..3
         expect_text(slot_row(0), slot_name(0), 4,  "Lick");
@@ -262,7 +264,7 @@ module tb_hud_top;
         // the menu prompt, with the creature name substituted.  The spec
         // fixes a message at ONE line, and the box is 38 characters wide, so
         // this must all fit on row MSG_TEXT_R with nothing below it.
-        expect_text(MSG_TEXT_R, 1, 20, "What will Gengar do?");
+        expect_text(MSG_TEXT_R, MSG_TEXT_C, 20, "What will Gengar do?");
 
         // party dots: slot 0 is out (ring), 1 and 2 alive (disc),
         // 3..5 are not part of a 3-creature team (dash)
@@ -316,7 +318,7 @@ module tb_hud_top;
 
         // the longest move name must not reach the menu box border, and the
         // left cell must not run into the right one
-        if (cell_at(slot_row(2), 39) !== 8'h19) begin
+        if (cell_at(slot_row(2), MSG_C + MSG_W - 1) !== 8'h19) begin
             $display("FAIL: a move name overran the menu box border");
             errors = errors + 1;
         end
@@ -367,7 +369,7 @@ module tb_hud_top;
             // message 0 is deliberately blank; everything else must say
             // something, and nothing may escape the box
             found = 1'b0;
-            for (px = 1; px < 39; px = px + 1)
+            for (px = MSG_TEXT_C; px <= MSG_C + MSG_W - 2; px = px + 1)
                 if (cell_at(MSG_TEXT_R, px) !== 8'h20) found = 1'b1;
             if (i == 0) begin
                 if (found) begin
@@ -384,37 +386,37 @@ module tb_hud_top;
 
         // ---- exact wording, against the rules spec section 8 table ------
         msg_id = 6'd1;  repaint;
-        expect_text(MSG_TEXT_R, 1, 21, "Press SELECT to start");
+        expect_text(MSG_TEXT_R, MSG_TEXT_C, 21, "Press SELECT to start");
         msg_id = 6'd2;  arg_a = 3'd2; repaint;
-        expect_text(MSG_TEXT_R, 1, 22, "Foe sends out Snorlax!");
+        expect_text(MSG_TEXT_R, MSG_TEXT_C, 22, "Foe sends out Snorlax!");
         msg_id = 6'd3;  arg_a = 3'd0; repaint;
-        expect_text(MSG_TEXT_R, 1, 11, "Go! Gengar!");
+        expect_text(MSG_TEXT_R, MSG_TEXT_C, 11, "Go! Gengar!");
         msg_id = 6'd5;  arg_a = 3'd0; arg_b = 5'd1;  repaint;
-        expect_text(MSG_TEXT_R, 1, 24, "Gengar used Shadow Ball!");
+        expect_text(MSG_TEXT_R, MSG_TEXT_C, 24, "Gengar used Shadow Ball!");
         dump_screen("MSG_PLAYER_USED, full width one-line message box");
         msg_id = 6'd7;  repaint;
-        expect_text(MSG_TEXT_R, 1, 23, "Gengar's attack missed!");
+        expect_text(MSG_TEXT_R, MSG_TEXT_C, 23, "Gengar's attack missed!");
         msg_id = 6'd9;  repaint;
-        expect_text(MSG_TEXT_R, 1, 21, "Gengar's Attack rose!");
+        expect_text(MSG_TEXT_R, MSG_TEXT_C, 21, "Gengar's Attack rose!");
         msg_id = 6'd13; repaint;
-        expect_text(MSG_TEXT_R, 1, 15, "Gengar fainted!");
+        expect_text(MSG_TEXT_R, MSG_TEXT_C, 15, "Gengar fainted!");
         msg_id = 6'd15; repaint;
-        expect_text(MSG_TEXT_R, 1, 19, "You won the battle!");
+        expect_text(MSG_TEXT_R, MSG_TEXT_C, 19, "You won the battle!");
         msg_id = 6'd16; repaint;
-        expect_text(MSG_TEXT_R, 1, 22, "You lost the battle...");
+        expect_text(MSG_TEXT_R, MSG_TEXT_C, 22, "You lost the battle...");
         msg_id = 6'd17; repaint;
-        expect_text(MSG_TEXT_R, 1, 26, "Press SELECT to play again");
+        expect_text(MSG_TEXT_R, MSG_TEXT_C, 26, "Press SELECT to play again");
         $display("  ok : wording matches the rules spec section 8 table");
 
         // the worst case the spec calls out: 32 characters on one line
         msg_id = 6'd6; arg_a = 3'd1; arg_b = 5'd18;    // Lickitung / Destiny Bond
         repaint;
-        expect_text(MSG_TEXT_R, 1, 32, "Foe Lickitung used Destiny Bond!");
+        expect_text(MSG_TEXT_R, MSG_TEXT_C, 32, "Foe Lickitung used Destiny Bond!");
         check_msg_inside_box;
         $display("  ok : the 32-character worst case fits on one line");
 
         msg_id = 6'd12; arg_a = 3'd4; repaint;         // Wobbuffet
-        expect_text(MSG_TEXT_R, 1, 32, "Foe Wobbuffet's Attack is maxed!");
+        expect_text(MSG_TEXT_R, MSG_TEXT_C, 32, "Foe Wobbuffet's Attack is maxed!");
         check_msg_inside_box;
         $display("  ok : creature and move names are substituted dynamically");
 
@@ -425,9 +427,9 @@ module tb_hud_top;
         for (i = 18; i < 64; i = i + 1) begin
             msg_id = i[5:0];
             repaint;
-            if (cell_at(MSG_TEXT_R, 1) !== 8'h2E ||
-                cell_at(MSG_TEXT_R, 2) !== 8'h2E ||
-                cell_at(MSG_TEXT_R, 3) !== 8'h2E) begin
+            if (cell_at(MSG_TEXT_R, MSG_TEXT_C) !== 8'h2E ||
+                cell_at(MSG_TEXT_R, MSG_TEXT_C+1) !== 8'h2E ||
+                cell_at(MSG_TEXT_R, MSG_TEXT_C+2) !== 8'h2E) begin
                 $display("FAIL: reserved msg_id %0d did not render the fallback", i);
                 errors = errors + 1;
             end
@@ -446,7 +448,7 @@ module tb_hud_top;
         game_state = 3'd0; msg_id = 6'd1;
         repaint;
         dump_screen("game_state 0 TITLE: no HP panels");
-        expect_text(MSG_TEXT_R, 1, 21, "Press SELECT to start");
+        expect_text(MSG_TEXT_R, MSG_TEXT_C, 21, "Press SELECT to start");
         for (k = 0; k < 40; k = k + 1) begin
             if (cell_at(EP_R, k) !== 8'h20 || cell_at(PP_R, k) !== 8'h20) begin
                 $display("FAIL: TITLE still drew an info panel border at col %0d", k);
@@ -495,6 +497,74 @@ module tb_hud_top;
             errors = errors + 1;
         end
         $display("  ok : MENU brings the move menu back");
+
+        // =================================================================
+        // 5c. creature IDs 6 and 7 are NOT creatures
+        // The rules spec section 3 says "IDs 6 and 7 are not creatures.
+        // Everything that reads an ID must treat them as empty."  So the
+        // name, the move menu and any {MON} substitution must come out blank
+        // rather than as garbage.
+        // =================================================================
+        game_state = 3'd1; msg_id = 6'd4; menu_cursor = 2'd0;
+        for (i = 6; i <= 7; i = i + 1) begin
+            p_id = i[2:0]; e_id = i[2:0]; arg_a = i[2:0];
+            arg_b = {i[2:0], 2'd1};        // a move id of a non-creature, 25 / 29
+            repaint;
+
+            // both creature names blank
+            for (k = 0; k < 10; k = k + 1) begin
+                if (cell_at(EP_R + 1, EP_C + NAME_DC + k) !== 8'h20 ||
+                    cell_at(PP_R + 1, PP_C + NAME_DC + k) !== 8'h20) begin
+                    $display("FAIL: creature id %0d printed a name", i);
+                    errors = errors + 1;
+                end
+            end
+            // all four move names blank
+            for (k = 0; k < 4; k = k + 1) begin
+                for (px = 0; px < 12; px = px + 1)
+                    if (cell_at(slot_row(k), slot_name(k) + px) !== 8'h20) begin
+                        $display("FAIL: creature id %0d printed a move name in slot %0d",
+                                 i, k);
+                        errors = errors + 1;
+                    end
+            end
+            // the message still renders, just with an empty {MON}
+            check_msg_inside_box;
+        end
+        $display("  ok : creature ids 6 and 7 render as empty, as the spec requires");
+
+        // every REAL creature id 0..5 must print a non-empty name and four
+        // non-empty move names -- the roster in csv_stuff must be complete
+        for (i = 0; i <= 5; i = i + 1) begin
+            p_id = i[2:0]; e_id = i[2:0]; arg_a = i[2:0];
+            repaint;
+            if (cell_at(PP_R + 1, PP_C + NAME_DC) === 8'h20) begin
+                $display("FAIL: creature id %0d has no name", i);
+                errors = errors + 1;
+            end
+            for (k = 0; k < 4; k = k + 1)
+                if (cell_at(slot_row(k), slot_name(k)) === 8'h20) begin
+                    $display("FAIL: creature id %0d slot %0d has no move name", i, k);
+                    errors = errors + 1;
+                end
+        end
+        $display("  ok : all 6 creatures 0..5 have a name and 4 move names");
+
+        // the two teams the spec fixes, by name:
+        //   player  Gengar (0), Pikachu (3), Caterpie (5)
+        //   enemy   Snorlax (2), Lickitung (1), Wobbuffet (4)
+        p_id = 3'd0; e_id = 3'd2; repaint;
+        expect_text(PP_R + 1, PP_C + NAME_DC, 6, "Gengar");
+        expect_text(EP_R + 1, EP_C + NAME_DC, 7, "Snorlax");
+        p_id = 3'd3; e_id = 3'd1; repaint;
+        expect_text(PP_R + 1, PP_C + NAME_DC, 7, "Pikachu");
+        expect_text(EP_R + 1, EP_C + NAME_DC, 9, "Lickitung");
+        p_id = 3'd5; e_id = 3'd4; repaint;
+        expect_text(PP_R + 1, PP_C + NAME_DC, 8, "Caterpie");
+        expect_text(EP_R + 1, EP_C + NAME_DC, 9, "Wobbuffet");
+        $display("  ok : both team rosters print the names the spec lists");
+
+        p_id = 3'd0; e_id = 3'd2; arg_a = 3'd0; arg_b = 5'd1;
 
         // =================================================================
         // 6. party indicators after faints

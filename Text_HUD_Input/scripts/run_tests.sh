@@ -43,14 +43,15 @@ mkdir -p "$OUT"
 # block actually depends on.
 TESTS=(
   "tb_button_input     : $TB/tb_button_input.v $RTL/button_input.v $RTL/btn_debounce_pulse.v"
+  "tb_cursor_from_switches : $TB/tb_cursor_from_switches.v $RTL/cursor_from_switches.v"
   "tb_menu_nav         : $TB/tb_menu_nav.v $RTL/menu_nav.v"
   "tb_text_renderer    : $TB/tb_text_renderer.v $RTL/text_renderer.v $RTL/text_buffer.v $RTL/font_rom.v"
   "tb_string_renderer  : $TB/tb_string_renderer.v $RTL/string_renderer.v $RTL/font_rom.v"
   "tb_hp_numbers       : $TB/tb_hp_numbers.v $RTL/hp_numbers.v $RTL/binary_to_decimal.v"
   "tb_hp_bar           : $TB/tb_hp_bar.v $RTL/hp_bar.v"
   "tb_party_indicators : $TB/tb_party_indicators.v $RTL/party_indicators.v $RTL/party_from_faints.v"
-  "tb_hud_top          : $TB/tb_hud_top.v $RTL/hud_top.v $RTL/hud_composer.v $RTL/text_buffer.v $RTL/text_renderer.v $RTL/font_rom.v $RTL/hp_bar.v $RTL/hp_numbers.v $RTL/binary_to_decimal.v $RTL/name_rom.v $RTL/move_name_rom.v $RTL/message_rom.v $RTL/string_rom.v $RTL/party_indicators.v"
-  "tb_hud_demo_top     : $TB/tb_hud_demo_top.v $DEMO/hud_demo_top.v $DEMO/vga_sync_640x480.v $RTL/hud_top.v $RTL/hud_composer.v $RTL/text_buffer.v $RTL/text_renderer.v $RTL/font_rom.v $RTL/hp_bar.v $RTL/hp_numbers.v $RTL/binary_to_decimal.v $RTL/name_rom.v $RTL/move_name_rom.v $RTL/message_rom.v $RTL/string_rom.v $RTL/party_indicators.v $RTL/button_input.v $RTL/btn_debounce_pulse.v $RTL/menu_nav.v"
+  "tb_hud_top          : $TB/tb_hud_top.v $RTL/hud_top.v $RTL/hud_composer.v $RTL/text_buffer.v $RTL/text_renderer.v $RTL/font_rom.v $RTL/hp_bar.v $RTL/hp_numbers.v $RTL/binary_to_decimal.v $RTL/creature_name_rom.v $RTL/move_name_rom.v $RTL/message_rom.v $RTL/string_rom.v $RTL/party_indicators.v"
+  "tb_hud_demo_top     : $TB/tb_hud_demo_top.v $DEMO/hud_demo_top.v $DEMO/vga_sync_640x480.v $RTL/hud_top.v $RTL/hud_composer.v $RTL/text_buffer.v $RTL/text_renderer.v $RTL/font_rom.v $RTL/hp_bar.v $RTL/hp_numbers.v $RTL/binary_to_decimal.v $RTL/creature_name_rom.v $RTL/move_name_rom.v $RTL/message_rom.v $RTL/string_rom.v $RTL/party_indicators.v $RTL/button_input.v $RTL/btn_debounce_pulse.v $RTL/menu_nav.v"
 )
 
 pass=0

@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 //////////////////////////////////////////////////////////////////////////////////
-// Module Name: name_rom
+// Module Name: creature_name_rom
 // Project Name: EC311-Veri-Larp  (Person 4 -- Text / HUD / Input)
 //
 // GENERATED FILE -- produced by Text_HUD_Input/scripts/gen_name_roms.py from
@@ -13,7 +13,7 @@
 // composer FSM (never in the per-pixel path).
 //////////////////////////////////////////////////////////////////////////////////
 
-module name_rom(
+module creature_name_rom(
     input      [2:0] id,      // creature id 0..5
     input      [3:0] idx,     // character index, 0 = first letter
     output reg [7:0]  ch,      // ASCII character ('  ' past the end of the name)

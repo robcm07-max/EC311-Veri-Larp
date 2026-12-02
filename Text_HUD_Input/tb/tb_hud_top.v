@@ -28,8 +28,9 @@ module tb_hud_top;
     // layout constants, must match hud_top's defaults
     localparam EP_C = 1,  EP_R = 1,  PP_C = 17, PP_R = 16;
     localparam NAME_DC = 2, PARTY_DC = 13, HPN_DC = 2;
-    localparam MSG_R = 23, MSG_TEXT_R = 24, MSG_LINES = 5;
-    localparam MENU_C = 20, MENU_R = 23, MENU_ROW0 = 24;
+    localparam MSG_R = 23, MSG_TEXT_R = 24, MSG_LINES = 1;
+    // 2 x 2 move grid: slot k is at grid row k[1], grid column k[0]
+    localparam MENU_C = 0, MENU_R = 26, MENU_ROW0 = 27, MENU_PITCH = 19;
     localparam MENU_CUR_C = MENU_C + 1, MENU_NAME_C = MENU_C + 3;
 
     reg clk = 1'b0;
@@ -116,7 +117,7 @@ module tb_hud_top;
     // ---- check that a run of cells spells out an expected string ---------
     task expect_text;
         input integer r, c0, n;
-        input [8*20-1:0] want;
+        input [8*40-1:0] want;      // wide enough for a full 38-column row
         integer k;
         reg [7:0] got_ch, want_ch;
         reg bad;
@@ -193,7 +194,7 @@ module tb_hud_top;
         begin
             // the frame rows of the message box must still be frame glyphs,
             // i.e. the message never spills out of its box
-            for (c = 1; c < 19; c = c + 1) begin
+            for (c = 1; c < 39; c = c + 1) begin
                 if (cell_at(MSG_R, c) !== 8'h18) begin
                     $display("FAIL: message spilled onto the box top at col %0d", c);
                     errors = errors + 1;
@@ -204,9 +205,25 @@ module tb_hud_top;
                     $display("FAIL: message spilled onto the left border, row %0d", r);
                     errors = errors + 1;
                 end
+                if (cell_at(r, 39) !== 8'h19) begin
+                    $display("FAIL: message spilled onto the right border, row %0d", r);
+                    errors = errors + 1;
+                end
+            end
+            // and the bottom border of the box is intact, i.e. the message
+            // really did stay on its single line
+            for (c = 1; c < 39; c = c + 1) begin
+                if (cell_at(MSG_R + 2, c) !== 8'h18) begin
+                    $display("FAIL: message spilled onto the box bottom at col %0d", c);
+                    errors = errors + 1;
+                end
             end
         end
     endtask
+
+    function integer slot_row; input integer k; begin slot_row = MENU_ROW0 + (k / 2); end endfunction
+    function integer slot_cur;  input integer k; begin slot_cur  = MENU_CUR_C  + (k % 2) * MENU_PITCH; end endfunction
+    function integer slot_name; input integer k; begin slot_name = MENU_NAME_C + (k % 2) * MENU_PITCH; end endfunction
 
     integer i, k, px, py, lit;
     reg [7:0] c0, c1;
@@ -237,17 +254,15 @@ module tb_hud_top;
         expect_text(PP_R + 2, PP_C + 2, 2, "HP");
 
         // Gengar's four moves, from csv_stuff/moves.csv ids 0..3
-        expect_text(MENU_ROW0 + 0, MENU_NAME_C, 4,  "Lick");
-        expect_text(MENU_ROW0 + 1, MENU_NAME_C, 11, "Shadow Ball");
-        expect_text(MENU_ROW0 + 2, MENU_NAME_C, 11, "Dream Eater");
-        expect_text(MENU_ROW0 + 3, MENU_NAME_C, 10, "Nasty Plot");
+        expect_text(slot_row(0), slot_name(0), 4,  "Lick");
+        expect_text(slot_row(1), slot_name(1), 11, "Shadow Ball");
+        expect_text(slot_row(2), slot_name(2), 11, "Dream Eater");
+        expect_text(slot_row(3), slot_name(3), 10, "Nasty Plot");
 
-        // the menu prompt, with the creature name substituted.  In the menu
-        // state the message box is only 18 characters wide, so " do?" does not
-        // fit after "What will Gengar" and wraps onto the second line -- this
-        // is the deterministic token-boundary wrap working.
-        expect_text(MSG_TEXT_R,     1, 16, "What will Gengar");
-        expect_text(MSG_TEXT_R + 1, 1,  3, "do?");
+        // the menu prompt, with the creature name substituted.  The spec
+        // fixes a message at ONE line, and the box is 38 characters wide, so
+        // this must all fit on row MSG_TEXT_R with nothing below it.
+        expect_text(MSG_TEXT_R, 1, 20, "What will Gengar do?");
 
         // party dots: slot 0 is out (ring), 1 and 2 alive (disc),
         // 3..5 are not part of a 3-creature team (dash)
@@ -265,13 +280,13 @@ module tb_hud_top;
             repaint;
             for (k = 0; k < 4; k = k + 1) begin
                 if (k == i) begin
-                    if (cell_at(MENU_ROW0 + k, MENU_CUR_C) !== 8'h10) begin
-                        $display("FAIL: cursor %0d: no arrow on row %0d", i, k);
+                    if (cell_at(slot_row(k), slot_cur(k)) !== 8'h10) begin
+                        $display("FAIL: cursor %0d: no arrow on slot %0d", i, k);
                         errors = errors + 1;
                     end
                 end else begin
-                    if (cell_at(MENU_ROW0 + k, MENU_CUR_C) !== 8'h20) begin
-                        $display("FAIL: cursor %0d: stray arrow on row %0d", i, k);
+                    if (cell_at(slot_row(k), slot_cur(k)) !== 8'h20) begin
+                        $display("FAIL: cursor %0d: stray arrow on slot %0d", i, k);
                         errors = errors + 1;
                     end
                 end
@@ -288,20 +303,25 @@ module tb_hud_top;
         p_id = 3'd3;                          // Pikachu, moves 12..15
         repaint;
         expect_text(PP_R + 1, PP_C + NAME_DC, 7, "Pikachu");
-        expect_text(MENU_ROW0 + 0, MENU_NAME_C, 12, "Quick Attack");
-        expect_text(MENU_ROW0 + 1, MENU_NAME_C, 11, "Thunderbolt");
-        expect_text(MENU_ROW0 + 2, MENU_NAME_C, 7,  "Thunder");
-        expect_text(MENU_ROW0 + 3, MENU_NAME_C, 7,  "Work Up");
+        expect_text(slot_row(0), slot_name(0), 12, "Quick Attack");
+        expect_text(slot_row(1), slot_name(1), 11, "Thunderbolt");
+        expect_text(slot_row(2), slot_name(2), 7,  "Thunder");
+        expect_text(slot_row(3), slot_name(3), 7,  "Work Up");
 
         p_id = 3'd5;                          // Caterpie, moves 20..23
         repaint;
-        expect_text(MENU_ROW0 + 1, MENU_NAME_C, 8, "Bug Bite");
-        expect_text(MENU_ROW0 + 2, MENU_NAME_C, 12, "Struggle Bug");
+        expect_text(slot_row(1), slot_name(1), 8,  "Bug Bite");
+        expect_text(slot_row(2), slot_name(2), 12, "Struggle Bug");
         $display("  ok : move names change with the active creature");
 
-        // the longest move name must not reach the menu box border
-        if (cell_at(MENU_ROW0 + 2, 39) !== 8'h19) begin
+        // the longest move name must not reach the menu box border, and the
+        // left cell must not run into the right one
+        if (cell_at(slot_row(2), 39) !== 8'h19) begin
             $display("FAIL: a move name overran the menu box border");
+            errors = errors + 1;
+        end
+        if (cell_at(slot_row(2), slot_cur(3) - 1) !== 8'h20) begin
+            $display("FAIL: the left menu cell ran into the right one");
             errors = errors + 1;
         end
 
@@ -362,25 +382,119 @@ module tb_hud_top;
         end
         $display("  ok : msg_id 0..20 all render safely inside the box");
 
-        // exact wording check on the two messages that carry both arguments
-        msg_id = 6'd5; arg_a = 3'd0; arg_b = 5'd1;     // MSG_PLAYER_USED
-        repaint;
-        expect_text(MSG_TEXT_R, 1, 18, "Gengar used Shadow");
-        dump_screen("MSG_PLAYER_USED: Gengar used Shadow Ball!");
+        // ---- exact wording, against the rules spec section 8 table ------
+        msg_id = 6'd1;  repaint;
+        expect_text(MSG_TEXT_R, 1, 21, "Press SELECT to start");
+        msg_id = 6'd2;  arg_a = 3'd2; repaint;
+        expect_text(MSG_TEXT_R, 1, 22, "Foe sends out Snorlax!");
+        msg_id = 6'd3;  arg_a = 3'd0; repaint;
+        expect_text(MSG_TEXT_R, 1, 11, "Go! Gengar!");
+        msg_id = 6'd5;  arg_a = 3'd0; arg_b = 5'd1;  repaint;
+        expect_text(MSG_TEXT_R, 1, 24, "Gengar used Shadow Ball!");
+        dump_screen("MSG_PLAYER_USED, full width one-line message box");
+        msg_id = 6'd7;  repaint;
+        expect_text(MSG_TEXT_R, 1, 23, "Gengar's attack missed!");
+        msg_id = 6'd9;  repaint;
+        expect_text(MSG_TEXT_R, 1, 21, "Gengar's Attack rose!");
+        msg_id = 6'd13; repaint;
+        expect_text(MSG_TEXT_R, 1, 15, "Gengar fainted!");
+        msg_id = 6'd15; repaint;
+        expect_text(MSG_TEXT_R, 1, 19, "You won the battle!");
+        msg_id = 6'd16; repaint;
+        expect_text(MSG_TEXT_R, 1, 22, "You lost the battle...");
+        msg_id = 6'd17; repaint;
+        expect_text(MSG_TEXT_R, 1, 26, "Press SELECT to play again");
+        $display("  ok : wording matches the rules spec section 8 table");
 
-        msg_id = 6'd6; arg_a = 3'd4; arg_b = 5'd18;    // MSG_ENEMY_USED
+        // the worst case the spec calls out: 32 characters on one line
+        msg_id = 6'd6; arg_a = 3'd1; arg_b = 5'd18;    // Lickitung / Destiny Bond
         repaint;
-        expect_text(MSG_TEXT_R, 1, 15, "Enemy Wobbuffet");
+        expect_text(MSG_TEXT_R, 1, 32, "Foe Lickitung used Destiny Bond!");
+        check_msg_inside_box;
+        $display("  ok : the 32-character worst case fits on one line");
+
+        msg_id = 6'd12; arg_a = 3'd4; repaint;         // Wobbuffet
+        expect_text(MSG_TEXT_R, 1, 32, "Foe Wobbuffet's Attack is maxed!");
+        check_msg_inside_box;
         $display("  ok : creature and move names are substituted dynamically");
 
-        // unknown message ids are safe
-        msg_id = 6'd63;
+        // ---- the reserved id ranges must stay safe ----------------------
+        // 18..31 are reserved for more base-game messages and 32..63 for the
+        // extras.  Until Person 1 defines them they must render the fallback,
+        // never garbage.
+        for (i = 18; i < 64; i = i + 1) begin
+            msg_id = i[5:0];
+            repaint;
+            if (cell_at(MSG_TEXT_R, 1) !== 8'h2E ||
+                cell_at(MSG_TEXT_R, 2) !== 8'h2E ||
+                cell_at(MSG_TEXT_R, 3) !== 8'h2E) begin
+                $display("FAIL: reserved msg_id %0d did not render the fallback", i);
+                errors = errors + 1;
+            end
+            check_msg_inside_box;
+        end
+        $display("  ok : all 46 reserved msg_id values 18..63 render \"...\" safely");
+
+        // =================================================================
+        // 5b. game_state layers (rules spec, game_state table)
+        // =================================================================
+        p_id = 3'd0; e_id = 3'd2;
+        p_hp = 8'd200; p_hp_max = 8'd200;
+        e_hp = 8'd244; e_hp_max = 8'd244;
+
+        // TITLE: background and title text only -- NO HP panels
+        game_state = 3'd0; msg_id = 6'd1;
         repaint;
-        expect_text(MSG_TEXT_R, 1, 3, "...");
-        msg_id = 6'd40;
+        dump_screen("game_state 0 TITLE: no HP panels");
+        expect_text(MSG_TEXT_R, 1, 21, "Press SELECT to start");
+        for (k = 0; k < 40; k = k + 1) begin
+            if (cell_at(EP_R, k) !== 8'h20 || cell_at(PP_R, k) !== 8'h20) begin
+                $display("FAIL: TITLE still drew an info panel border at col %0d", k);
+                errors = errors + 1;
+            end
+        end
+        if (cell_at(EP_R + 1, EP_C + NAME_DC) !== 8'h20 ||
+            cell_at(PP_R + 3, PP_C + HPN_DC) !== 8'h20) begin
+            $display("FAIL: TITLE still drew a creature name or HP number");
+            errors = errors + 1;
+        end
+        // and no menu either
+        for (k = 0; k < 4; k = k + 1)
+            if (cell_at(slot_row(k), slot_cur(k)) !== 8'h20) begin
+                $display("FAIL: TITLE drew the move menu");
+                errors = errors + 1;
+            end
+        $display("  ok : TITLE shows only the title text, no panels and no menu");
+
+        // MESSAGE / WIN / LOSE: panels back, still no menu
+        for (i = 2; i <= 4; i = i + 1) begin
+            game_state = i[2:0];
+            msg_id = (i == 3) ? 6'd15 : ((i == 4) ? 6'd16 : 6'd13);
+            repaint;
+            if (cell_at(EP_R + 1, EP_C + NAME_DC) === 8'h20) begin
+                $display("FAIL: game_state %0d lost the enemy name", i);
+                errors = errors + 1;
+            end
+            if (cell_at(PP_R + 3, PP_C + HPN_DC) === 8'h20) begin
+                $display("FAIL: game_state %0d lost the player HP numbers", i);
+                errors = errors + 1;
+            end
+            for (k = 0; k < 4; k = k + 1)
+                if (cell_at(slot_row(k), slot_cur(k)) !== 8'h20) begin
+                    $display("FAIL: game_state %0d drew the move menu", i);
+                    errors = errors + 1;
+                end
+        end
+        $display("  ok : MESSAGE / WIN / LOSE keep the HP panels and hide the menu");
+
+        // the menu really is back in MENU
+        game_state = 3'd1; msg_id = 6'd4;
         repaint;
-        expect_text(MSG_TEXT_R, 1, 3, "...");
-        $display("  ok : unknown msg_id falls back to \"...\"");
+        if (cell_at(slot_row(menu_cursor), slot_cur(menu_cursor)) !== 8'h10) begin
+            $display("FAIL: MENU did not bring the move menu back");
+            errors = errors + 1;
+        end
+        $display("  ok : MENU brings the move menu back");
 
         // =================================================================
         // 6. party indicators after faints
@@ -415,6 +529,7 @@ module tb_hud_top;
         // 7. layer priority and screen boundaries, in the pixel domain
         // =================================================================
         game_state = 3'd1; msg_id = 6'd4; p_hp = 8'd200; p_hp_max = 8'd200;
+        menu_cursor = 2'd0;
         repaint;
 
         // scan the whole logical screen once: hud_on must be 0 outside it,

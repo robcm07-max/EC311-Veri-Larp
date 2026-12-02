@@ -4,27 +4,32 @@ gen_messages.py -- generates rtl/string_rom.v and rtl/message_rom.v
 
 EC311-Veri-Larp, Person 4 (Text / HUD / Input).
 
-The message IDs below are NOT invented here: they are copied from the
-localparam block in FSM_Verilog/main_fsm.v, which is Person 1's authoritative
-list (rules spec section 8).  Only the English wording is ours.
+The message IDs and the exact English wording below come from the project
+rules spec, section 8 ("Message list for Person 4"), which is Person 1's
+authoritative list.  The same constants appear as localparams in
+FSM_Verilog/main_fsm.v.  Nothing here is invented.
 
-    0  MSG_NONE            11 MSG_PLAYER_ATK_MAX
-    1  MSG_TITLE           12 MSG_ENEMY_ATK_MAX
-    2  MSG_ENEMY_SENDS     13 MSG_PLAYER_FAINTED
-    3  MSG_PLAYER_SENDS    14 MSG_ENEMY_FAINTED
-    4  MSG_MENU_PROMPT     15 MSG_WIN
-    5  MSG_PLAYER_USED     16 MSG_LOSE
-    6  MSG_ENEMY_USED
-    7  MSG_PLAYER_MISSED   -- PROVISIONAL, see below --
-    8  MSG_ENEMY_MISSED    17 MSG_PLAYER_WITHDRAW
-    9  MSG_PLAYER_ATK_UP   18 MSG_ENEMY_WITHDRAW
-    10 MSG_ENEMY_ATK_UP
+    0  MSG_NONE            9  MSG_PLAYER_ATK_UP
+    1  MSG_TITLE          10  MSG_ENEMY_ATK_UP
+    2  MSG_ENEMY_SENDS    11  MSG_PLAYER_ATK_MAX
+    3  MSG_PLAYER_SENDS   12  MSG_ENEMY_ATK_MAX
+    4  MSG_MENU_PROMPT    13  MSG_PLAYER_FAINTED
+    5  MSG_PLAYER_USED    14  MSG_ENEMY_FAINTED
+    6  MSG_ENEMY_USED     15  MSG_WIN
+    7  MSG_PLAYER_MISSED  16  MSG_LOSE
+    8  MSG_ENEMY_MISSED   17  MSG_RESTART
 
-IDs 17 and 18 do not exist in main_fsm.v yet.  They are the "creature is being
-swapped out" messages asked for in Phase 4, parked at the first two free codes
-so that adding them later is a one-line change in main_fsm.v and NOTHING in
-the renderer.  Every other msg_id -- including every undefined code up to 63 --
-falls through to the safe default message.
+IDs 18..31 are RESERVED by the spec for more base-game messages and 32..63
+for the extras (for example a "super effective" message for type advantages).
+This generator must NOT squat on them: every unlisted id renders the safe
+fallback, so when Person 1 defines one it is a two-line change here and
+nothing at all in the renderer.
+
+The spec also fixes the shape of a message: ASCII, ONE line, at most 36
+characters once the names are substituted (longest real case 32), with
+trailing spaces trimmed off names.  check_lengths() below enforces that at
+generation time using the longest creature name and the longest move name, so
+a reworded message can never silently overflow the message box.
 
 How a message becomes hardware
 ------------------------------
@@ -52,26 +57,29 @@ MON, MOVE = "{mon}", "{move}"
 # id : (symbolic name, template)
 MESSAGES = {
      0: ("MSG_NONE",            ""),
-     1: ("MSG_TITLE",           "VERI-LARP! Press SELECT!"),
-     2: ("MSG_ENEMY_SENDS",     "Enemy sent out {mon}!"),
+     1: ("MSG_TITLE",           "Press SELECT to start"),
+     2: ("MSG_ENEMY_SENDS",     "Foe sends out {mon}!"),
      3: ("MSG_PLAYER_SENDS",    "Go! {mon}!"),
      4: ("MSG_MENU_PROMPT",     "What will {mon} do?"),
      5: ("MSG_PLAYER_USED",     "{mon} used {move}!"),
-     6: ("MSG_ENEMY_USED",      "Enemy {mon} used {move}!"),
-     7: ("MSG_PLAYER_MISSED",   "{mon} missed!"),
-     8: ("MSG_ENEMY_MISSED",    "Enemy {mon} missed!"),
-     9: ("MSG_PLAYER_ATK_UP",   "{mon} attack rose!"),
-    10: ("MSG_ENEMY_ATK_UP",    "Enemy {mon} attack rose!"),
-    11: ("MSG_PLAYER_ATK_MAX",  "{mon} attack maxed out!"),
-    12: ("MSG_ENEMY_ATK_MAX",   "Enemy {mon} attack maxed out!"),
+     6: ("MSG_ENEMY_USED",      "Foe {mon} used {move}!"),
+     7: ("MSG_PLAYER_MISSED",   "{mon}'s attack missed!"),
+     8: ("MSG_ENEMY_MISSED",    "Foe {mon}'s attack missed!"),
+     9: ("MSG_PLAYER_ATK_UP",   "{mon}'s Attack rose!"),
+    10: ("MSG_ENEMY_ATK_UP",    "Foe {mon}'s Attack rose!"),
+    11: ("MSG_PLAYER_ATK_MAX",  "{mon}'s Attack is maxed!"),
+    12: ("MSG_ENEMY_ATK_MAX",   "Foe {mon}'s Attack is maxed!"),
     13: ("MSG_PLAYER_FAINTED",  "{mon} fainted!"),
-    14: ("MSG_ENEMY_FAINTED",   "Enemy {mon} fainted!"),
+    14: ("MSG_ENEMY_FAINTED",   "Foe {mon} fainted!"),
     15: ("MSG_WIN",             "You won the battle!"),
     16: ("MSG_LOSE",            "You lost the battle..."),
-    # provisional extensions for creature switching (Phase 4)
-    17: ("MSG_PLAYER_WITHDRAW", "Come back, {mon}!"),
-    18: ("MSG_ENEMY_WITHDRAW",  "Enemy withdrew {mon}!"),
+    17: ("MSG_RESTART",         "Press SELECT to play again"),
 }
+
+# the spec's limit, checked at generation time
+MAX_LINE   = 36
+LONGEST_MON  = 9     # "Lickitung" / "Wobbuffet", from csv_stuff/stats.csv
+LONGEST_MOVE = 12    # "Destiny Bond" / "Struggle Bug", from csv_stuff/moves.csv
 
 DEFAULT_TEMPLATE = "..."        # any unknown msg_id renders this
 
@@ -145,6 +153,34 @@ def main():
 
     assert len(strings) <= 32, ("too many literals for a 5-bit id", len(strings))
     maxlen = max(len(s) for s in strings)
+
+    # ---- the spec's "one line, at most 36 characters" rule ---------------
+    # Rendered length with the worst-case names substituted, computed exactly
+    # the way hud_composer lays the characters out.
+    def rendered_len(toks):
+        n = 0
+        for kind, space, sid in toks:
+            if space and n > 0:
+                n += 1
+            if kind == KIND_LIT:
+                n += len(strings[sid])
+            elif kind == KIND_MON:
+                n += LONGEST_MON
+            else:
+                n += LONGEST_MOVE
+        return n
+
+    worst_id, worst = None, 0
+    for mid in all_ids:
+        n = rendered_len(tokenized[mid])
+        assert n <= MAX_LINE, (
+            "message %s renders to %d characters, over the spec's %d-character "
+            "limit" % (mid, n, MAX_LINE))
+        if n > worst:
+            worst_id, worst = mid, n
+    name = MESSAGES[worst_id][0] if worst_id in MESSAGES else "default"
+    print("longest rendered message: %d chars (limit %d) -- %s"
+          % (worst, MAX_LINE, name))
 
     print("literal strings: %d (longest %d chars), max tokens %d"
           % (len(strings), maxlen,

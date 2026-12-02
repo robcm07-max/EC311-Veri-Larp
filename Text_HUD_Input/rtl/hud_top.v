@@ -74,13 +74,12 @@ module hud_top #(
     parameter HPN_DC      = 2,
     parameter MSG_C       = 0,
     parameter MSG_R       = 23,
-    parameter MSG_H       = 7,
-    parameter MSG_W_FULL  = 40,
-    parameter MSG_W_MENU  = 20,
-    parameter MENU_C      = 20,
-    parameter MENU_R      = 23,
-    parameter MENU_W      = 20,
-    parameter MENU_H      = 7,
+    parameter MSG_H       = 3,     // border, one line of text, border
+    parameter MSG_W       = 40,
+    parameter MENU_C      = 0,     // 2 x 2 move grid, below the message box
+    parameter MENU_R      = 26,
+    parameter MENU_W      = 40,
+    parameter MENU_H      = 4,
 
     // ---- HP bar geometry, in logical pixels ------------------------------
     // The bars sit on panel row +2, to the right of the "HP" label:
@@ -139,11 +138,21 @@ module hud_top #(
 
     localparam LATENCY = 2;                 // pixel clocks, see header
 
+    // game_state, from the rules spec:
+    //   0 TITLE    background + title text only -- no HP panels
+    //   1 MENU     sprites, HP bars, names, move menu, prompt message
+    //   2 MESSAGE  sprites, HP bars, names, message box
+    //   3 WIN      sprites, HP bars, win message
+    //   4 LOSE     sprites, HP bars, lose message
+    // The spec lists HP bars for WIN and LOSE, so the info panels (which carry
+    // the bars, the names and the numbers) stay up for every state except the
+    // title screen.
     wire menu_active = (game_state == 3'd1);
+    wire show_panels = (game_state != 3'd0);
 
     // the snapshot the current frame is being painted from
     wire [HP_W-1:0] s_p_hp, s_p_hp_max, s_e_hp, s_e_hp_max;
-    wire            s_menu_active;
+    wire            s_menu_active, s_show_panels;
 
     // ------------------------------------------- character screen + text --
     wire              we;
@@ -155,8 +164,7 @@ module hud_top #(
         .EP_C(EP_C), .EP_R(EP_R), .PP_C(PP_C), .PP_R(PP_R),
         .PANEL_W(PANEL_W), .PANEL_H(PANEL_H),
         .NAME_DC(NAME_DC), .PARTY_DC(PARTY_DC), .HPN_DC(HPN_DC),
-        .MSG_C(MSG_C), .MSG_R(MSG_R), .MSG_H(MSG_H),
-        .MSG_W_FULL(MSG_W_FULL), .MSG_W_MENU(MSG_W_MENU),
+        .MSG_C(MSG_C), .MSG_R(MSG_R), .MSG_H(MSG_H), .MSG_W(MSG_W),
         .MENU_C(MENU_C), .MENU_R(MENU_R), .MENU_W(MENU_W), .MENU_H(MENU_H),
         .SLOTS(SLOTS), .HP_W(HP_W)
     ) u_composer (
@@ -165,7 +173,8 @@ module hud_top #(
         .p_hp(p_hp), .p_hp_max(p_hp_max),
         .e_hp(e_hp), .e_hp_max(e_hp_max),
         .msg_id(msg_id), .arg_a(arg_a), .arg_b(arg_b),
-        .menu_active(menu_active), .menu_cursor(menu_cursor),
+        .menu_active(menu_active), .show_panels(show_panels),
+        .menu_cursor(menu_cursor),
         .alive_player(alive_player), .alive_enemy(alive_enemy),
         .active_player(active_player), .active_enemy(active_enemy),
         .team_size(team_size),
@@ -173,7 +182,8 @@ module hud_top #(
         .we(we), .waddr(waddr), .wdata(wdata),
         .snap_p_hp(s_p_hp), .snap_p_hp_max(s_p_hp_max),
         .snap_e_hp(s_e_hp), .snap_e_hp_max(s_e_hp_max),
-        .snap_menu_active(s_menu_active));
+        .snap_menu_active(s_menu_active),
+        .snap_show_panels(s_show_panels));
 
     text_buffer #(.COLS(COLS), .ROWS(ROWS), .AW(AW)) u_buffer (
         .clk(clk),
@@ -195,21 +205,29 @@ module hud_top #(
     // ----------------------------------------------------------- HP bars --
     // Driven from the DELAYED coordinates, so everything in this module is
     // automatically on the same pixel as the text.
-    wire e_bar_frame, e_bar_fill, e_bar_empty;
-    wire p_bar_frame, p_bar_fill, p_bar_empty;
+    wire e_bar_frame_r, e_bar_fill_r, e_bar_empty_r;
+    wire p_bar_frame_r, p_bar_fill_r, p_bar_empty_r;
     wire [1:0] e_bar_col, p_bar_col;
+
+    // gated with the panels: the title screen shows neither
+    wire e_bar_frame = e_bar_frame_r & s_show_panels;
+    wire e_bar_fill  = e_bar_fill_r  & s_show_panels;
+    wire e_bar_empty = e_bar_empty_r & s_show_panels;
+    wire p_bar_frame = p_bar_frame_r & s_show_panels;
+    wire p_bar_fill  = p_bar_fill_r  & s_show_panels;
+    wire p_bar_empty = p_bar_empty_r & s_show_panels;
 
     hp_bar #(.X0(E_BAR_X), .Y0(E_BAR_Y), .W(BAR_W), .H(BAR_H), .HP_W(HP_W))
         u_ebar (.clk(clk), .rst(rst),
                 .hp(s_e_hp), .hp_max(s_e_hp_max), .x(x_d), .y(y_d),
-                .frame_pix(e_bar_frame), .fill_pix(e_bar_fill),
-                .empty_pix(e_bar_empty), .color_sel(e_bar_col));
+                .frame_pix(e_bar_frame_r), .fill_pix(e_bar_fill_r),
+                .empty_pix(e_bar_empty_r), .color_sel(e_bar_col));
 
     hp_bar #(.X0(P_BAR_X), .Y0(P_BAR_Y), .W(BAR_W), .H(BAR_H), .HP_W(HP_W))
         u_pbar (.clk(clk), .rst(rst),
                 .hp(s_p_hp), .hp_max(s_p_hp_max), .x(x_d), .y(y_d),
-                .frame_pix(p_bar_frame), .fill_pix(p_bar_fill),
-                .empty_pix(p_bar_empty), .color_sel(p_bar_col));
+                .frame_pix(p_bar_frame_r), .fill_pix(p_bar_fill_r),
+                .empty_pix(p_bar_empty_r), .color_sel(p_bar_col));
 
     // ------------------------------------------------ panel backgrounds ---
     // Same rectangles hud_composer draws frames around, expressed in pixels.
@@ -223,10 +241,9 @@ module hud_top #(
     endfunction
 
     wire panel_hit =
-          in_box_px(x_d, y_d, EP_C, EP_R, PANEL_W, PANEL_H)
-        | in_box_px(x_d, y_d, PP_C, PP_R, PANEL_W, PANEL_H)
-        | in_box_px(x_d, y_d, MSG_C, MSG_R,
-                    s_menu_active ? MSG_W_MENU : MSG_W_FULL, MSG_H)
+          (s_show_panels & in_box_px(x_d, y_d, EP_C, EP_R, PANEL_W, PANEL_H))
+        | (s_show_panels & in_box_px(x_d, y_d, PP_C, PP_R, PANEL_W, PANEL_H))
+        | in_box_px(x_d, y_d, MSG_C, MSG_R, MSG_W, MSG_H)
         | (s_menu_active & in_box_px(x_d, y_d, MENU_C, MENU_R, MENU_W, MENU_H));
 
     // ------------------------------------------------------- layer mux ----

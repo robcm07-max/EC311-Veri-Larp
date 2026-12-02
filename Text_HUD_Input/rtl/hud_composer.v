@@ -48,12 +48,17 @@
 //   P_BG      every one of the 1200 cells: panel frames, the "HP" labels and
 //             blanks everywhere else.  This also erases the previous message,
 //             so no stale text can survive.
+//   (the P_ENAME .. P_PPARTY passes are skipped on the TITLE screen, which
+//    the spec says shows only the background and the title text)
 //   P_ENAME   enemy creature name          P_PNAME   player creature name
 //   P_EHPN    enemy "cur/max" HP numbers   P_PHPN    player HP numbers
 //   P_EPARTY  enemy party dots             P_PPARTY  player party dots
-//   P_MENU    the four move names and the cursor arrow (menu state only)
-//   P_MSG     the battle message, assembled from message_rom tokens and
-//             wrapped onto as many lines as it needs
+//   P_MENU    the four move names in a 2 x 2 grid, plus the cursor arrow
+//             (MENU state only)
+//   P_MSG     the battle message, assembled from message_rom tokens.  The
+//             rules spec fixes a message at one line of at most 36 characters
+//             and the text column is 38, so the token-boundary wrap below is
+//             only ever a safety net.
 //
 // Clock: system clock.  Reset: synchronous, active high.
 //////////////////////////////////////////////////////////////////////////////////
@@ -75,22 +80,32 @@ module hud_composer #(
     parameter PARTY_DC    = 13,   // party dots offset inside a panel
     parameter HPN_DC      = 2,    // HP numbers offset inside a panel
 
-    parameter MSG_C       = 0,    // message box
+    // Message box.  The rules spec fixes a message at ONE line of at most 36
+    // characters once the names are substituted, so the box is three rows
+    // (border, text, border) and the text column is 38 wide -- two to spare.
+    parameter MSG_C       = 0,
     parameter MSG_R       = 23,
-    parameter MSG_H       = 7,
-    parameter MSG_W_FULL  = 40,   // width when the menu is NOT showing
-    parameter MSG_W_MENU  = 20,   // width when it is (the menu takes the rest)
+    parameter MSG_H       = 3,
+    parameter MSG_W       = 40,
     parameter MSG_TEXT_DC = 1,
     parameter MSG_TEXT_DR = 1,
-    parameter MSG_LINES   = 5,
+    parameter MSG_LINES   = 1,
 
-    parameter MENU_C      = 20,   // move menu box
-    parameter MENU_R      = 23,
-    parameter MENU_W      = 20,
-    parameter MENU_H      = 7,
-    parameter MENU_DR     = 1,    // first move row inside the box
-    parameter MENU_CUR_DC = 1,    // cursor arrow column inside the box
-    parameter MENU_NAME_DC= 3,    // move name column inside the box
+    // Move menu, drawn below the message box in the MENU state only.  The
+    // spec asks for the four moves in a 2 x 2 grid, so slot k sits at grid
+    // row k[1] and grid column k[0]:
+    //        +--------------------------------------+
+    //        | > Lick             Shadow Ball        |
+    //        |   Dream Eater      Nasty Plot         |
+    //        +--------------------------------------+
+    parameter MENU_C      = 0,
+    parameter MENU_R      = 26,
+    parameter MENU_W      = 40,
+    parameter MENU_H      = 4,
+    parameter MENU_DR     = 1,    // first grid row inside the box
+    parameter MENU_CUR_DC = 1,    // cursor arrow column of the left cell
+    parameter MENU_NAME_DC= 3,    // move name column of the left cell
+    parameter MENU_PITCH  = 19,   // cells from the left column to the right
 
     // ---- field widths ----------------------------------------------------
     parameter NAME_W      = 9,    // longest creature name ("Lickitung")
@@ -116,7 +131,11 @@ module hud_composer #(
     input  [5:0]           msg_id,
     input  [2:0]           arg_a,        // creature referenced by the message
     input  [4:0]           arg_b,        // move     referenced by the message
-    input                  menu_active,  // game_state == 1 (MOVE_SELECTION)
+    input                  menu_active,  // game_state == 1 (MENU)
+    input                  show_panels,  // game_state != 0: the title screen
+                                         // shows no HP panels (spec, game_state
+                                         // table: TITLE = background + title
+                                         // text only)
     input  [1:0]           menu_cursor,  // from menu_nav
     input  [SLOTS-1:0]     alive_player,
     input  [SLOTS-1:0]     alive_enemy,
@@ -136,7 +155,8 @@ module hud_composer #(
     output reg [HP_W-1:0]  snap_p_hp_max,
     output reg [HP_W-1:0]  snap_e_hp,
     output reg [HP_W-1:0]  snap_e_hp_max,
-    output reg             snap_menu_active
+    output reg             snap_menu_active,
+    output reg             snap_show_panels
     );
 
     // ------------------------------------------------------------ glyphs --
@@ -192,6 +212,8 @@ module hud_composer #(
     // main_fsm's global move id is {creature_id, move_slot} -- see move_rom.v
     // and csv_stuff/moves.csv.
     wire [4:0] menu_move_id = {s_p_id, mrow};
+    // horizontal offset of this slot's grid cell: left column or right column
+    wire [5:0] grid_dc = mrow[0] ? MENU_PITCH[5:0] : 6'd0;
     wire [7:0] menu_mv_ch, msg_mv_ch;
     wire [3:0] menu_mv_len, msg_mv_len;
     move_name_rom u_menu_mv (.id(menu_move_id), .idx(si - 4'd1),
@@ -238,9 +260,8 @@ module hud_composer #(
         endcase
     end
 
-    // usable message text width: narrower while the menu shares the row
-    wire [6:0] msg_tw = snap_menu_active ? (MSG_W_MENU - 2*MSG_TEXT_DC)
-                                    : (MSG_W_FULL - 2*MSG_TEXT_DC);
+    // usable message text width -- 38, comfortably over the spec's 36
+    wire [6:0] msg_tw = MSG_W - 2*MSG_TEXT_DC;
     // does this token still fit on the current line?
     wire [6:0] need   = {2'b0, tok_len} +
                         ((tspace && (mcol != 6'd0)) ? 7'd1 : 7'd0);
@@ -277,24 +298,29 @@ module hud_composer #(
         input [4:0] r;
         input [5:0] c;
         input       menu;
+        input       panels;
         reg [7:0] g;
         begin
-            g = box_glyph(r, c, EP_R, EP_C, PANEL_H, PANEL_W);
+            g = 8'h00;
+            if (panels) begin
+                g = box_glyph(r, c, EP_R, EP_C, PANEL_H, PANEL_W);
+                if (g == 8'h00)
+                    g = box_glyph(r, c, PP_R, PP_C, PANEL_H, PANEL_W);
+            end
             if (g == 8'h00)
-                g = box_glyph(r, c, PP_R, PP_C, PANEL_H, PANEL_W);
-            if (g == 8'h00)
-                g = box_glyph(r, c, MSG_R, MSG_C, MSG_H,
-                              menu ? MSG_W_MENU : MSG_W_FULL);
+                g = box_glyph(r, c, MSG_R, MSG_C, MSG_H, MSG_W);
             if (g == 8'h00 && menu)
                 g = box_glyph(r, c, MENU_R, MENU_C, MENU_H, MENU_W);
             if (g == 8'h00)
                 g = G_BLANK;
 
             // the two fixed "HP" labels sit inside the panels
-            if (r == EP_R + 2 && c == EP_C + 2) g = "H";
-            if (r == EP_R + 2 && c == EP_C + 3) g = "P";
-            if (r == PP_R + 2 && c == PP_C + 2) g = "H";
-            if (r == PP_R + 2 && c == PP_C + 3) g = "P";
+            if (panels) begin
+                if (r == EP_R + 2 && c == EP_C + 2) g = "H";
+                if (r == EP_R + 2 && c == EP_C + 3) g = "P";
+                if (r == PP_R + 2 && c == PP_C + 2) g = "H";
+                if (r == PP_R + 2 && c == PP_C + 3) g = "P";
+            end
 
             frame_char = g;
         end
@@ -332,6 +358,7 @@ module hud_composer #(
             snap_e_hp        <= {HP_W{1'b0}};
             snap_e_hp_max    <= {HP_W{1'b0}};
             snap_menu_active <= 1'b0;
+            snap_show_panels <= 1'b0;
             s_p_id           <= 3'd0;
             s_e_id           <= 3'd0;
             s_msg_id         <= 6'd0;
@@ -357,6 +384,7 @@ module hud_composer #(
                 snap_e_hp        <= e_hp;
                 snap_e_hp_max    <= e_hp_max;
                 snap_menu_active <= menu_active;
+                snap_show_panels <= show_panels;
                 s_p_id           <= p_id;
                 s_e_id           <= e_id;
                 s_msg_id         <= msg_id;
@@ -377,13 +405,24 @@ module hud_composer #(
             P_BG: begin
                 we    <= 1'b1;
                 waddr <= cell_addr(bg_r, bg_c);
-                wdata <= frame_char(bg_r, bg_c, snap_menu_active);
+                wdata <= frame_char(bg_r, bg_c, snap_menu_active, snap_show_panels);
                 if (bg_c == COLS - 1) begin
                     bg_c <= 6'd0;
                     if (bg_r == ROWS - 1) begin
                         bg_r  <= 5'd0;
-                        phase <= P_ENAME;
                         si    <= 4'd0;
+                        mrow  <= 2'd0;
+                        // the title screen has no HP panels to fill in
+                        if (snap_show_panels) begin
+                            phase <= P_ENAME;
+                        end else begin
+                            phase  <= snap_menu_active ? P_MENU : P_MSG;
+                            mstate <= M_EVAL;
+                            tok    <= 3'd0;
+                            ci     <= 4'd0;
+                            mline  <= 3'd0;
+                            mcol   <= 6'd0;
+                        end
                     end else begin
                         bg_r <= bg_r + 5'd1;
                     end
@@ -454,18 +493,24 @@ module hud_composer #(
                 end
             end
 
-            // ---- the four move names, plus the cursor arrow --------------
-            // si == 0        -> the cursor cell for this row
-            // si == 1..MOVE_W-> character si-1 of the move name
+            // ---- the four move names in a 2 x 2 grid, plus the cursor ----
+            // mrow is the move slot 0..3.  The rules spec asks for a 2 x 2
+            // grid, so mrow[1] picks the grid ROW and mrow[0] picks the grid
+            // COLUMN:
+            //        > Lick             Shadow Ball        slots 0 and 1
+            //          Dream Eater      Nasty Plot         slots 2 and 3
+            //   si == 0         -> the cursor cell of that grid position
+            //   si == 1..MOVE_W -> character si-1 of the move name
             P_MENU: begin
                 we <= 1'b1;
                 if (si == 4'd0) begin
-                    waddr <= cell_addr(MENU_R + MENU_DR + mrow,
-                                       MENU_C + MENU_CUR_DC);
+                    waddr <= cell_addr(MENU_R + MENU_DR + {4'd0, mrow[1]},
+                                       MENU_C + MENU_CUR_DC + grid_dc);
                     wdata <= (mrow == s_menu_cursor) ? G_ARROW : G_BLANK;
                 end else begin
-                    waddr <= cell_addr(MENU_R + MENU_DR + mrow,
-                                       MENU_C + MENU_NAME_DC + (si - 4'd1));
+                    waddr <= cell_addr(MENU_R + MENU_DR + {4'd0, mrow[1]},
+                                       MENU_C + MENU_NAME_DC + grid_dc
+                                       + {2'd0, (si - 4'd1)});
                     wdata <= ((si - 4'd1) < menu_mv_len) ? menu_mv_ch : G_BLANK;
                 end
 

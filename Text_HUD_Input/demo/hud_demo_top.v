@@ -33,8 +33,12 @@
 //        12       active enemy  slot          SW[2:0]
 //        13       team size (3..6)            SW[2:0]
 //
-//      SW[12]     0 = message state  (the message box is full width)
-//                 1 = menu state     (the four-move menu shares the row)
+//      SW[14:12]  game_state, straight from the rules spec:
+//                 0 TITLE    background + title text only, no HP panels
+//                 1 MENU     HP panels + the 2 x 2 move menu + prompt
+//                 2 MESSAGE  HP panels + message box
+//                 3 WIN      HP panels + win message
+//                 4 LOSE     HP panels + lose message
 //
 //      BTNU / BTND   move the menu cursor (through menu_nav, exactly as the
 //                    real game will)
@@ -42,7 +46,7 @@
 //                    also arms the move in menu_nav
 //      BTNL          "back"
 //      BTNR          reset -- also reloads a sensible starting battle
-//                    (Gengar at full HP vs Snorlax at full HP, menu showing)
+//                    (Gengar at full HP vs Snorlax at full HP)
 //      LED[15]       heartbeat
 //      LED[14]       high while the HUD is repainting (should look constantly
 //                    on, since it repaints every frame)
@@ -88,8 +92,11 @@ module hud_demo_top(
         .btn_up_level(), .btn_down_level(),
         .btn_select_level(), .btn_back_level());
 
-    wire menu_mode = SW[12];
-    wire [2:0] game_state = menu_mode ? 3'd1 : 3'd2;
+    // game_state comes straight off three switches, so every one of the five
+    // states in the rules spec can be shown by hand.  5..7 are not defined by
+    // the spec; they fall through to the same handling as MESSAGE.
+    wire [2:0] game_state = SW[14:12];
+    wire       menu_mode  = (game_state == 3'd1);
 
     // ------------------------------------------------------ menu cursor ---
     wire [1:0] menu_cursor;
@@ -235,6 +242,6 @@ module hud_demo_top(
         if (rst) beat <= 25'd0;
         else     beat <= beat + 25'd1;
 
-    assign LED = {beat[24], hud_busy, 2'b00, SW[11:8], field_echo};
+    assign LED = {beat[24], hud_busy, game_state[1:0], SW[11:8], field_echo};
 
 endmodule

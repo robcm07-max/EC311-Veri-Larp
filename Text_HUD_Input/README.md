@@ -105,10 +105,10 @@ dots as `o` active / `O` alive / `x` fainted / `_` unused):
       4  | | 244/244            |                 |     numeric HP
       5  | +--------------------+                 |
       6  |                                        |
-      7  |                                        |   ← enemy sprite area
-      8  |                                        |     (Person 2)
+      7  |                                        |   <- enemy sprite area
+      8  |                                        |      (Person 2)
          ...                                      ...
-     15  |                                        |   ← player sprite area
+     15  |                                        |   <- player sprite area
      16  |                 +--------------------+ |   player info panel
      17  |                 | Gengar     oOO___  | |
      18  |                 | HP [=============] | |
@@ -116,17 +116,41 @@ dots as `o` active / `O` alive / `x` fainted / `_` unused):
      20  |                 +--------------------+ |
      21  |                                        |
      22  |                                        |
-     23  |+------------------++------------------+|
-     24  ||What will Gengar  ||> Lick            ||   message box | move menu
-     25  ||do?               ||  Shadow Ball     ||
-     26  ||                  ||  Dream Eater     ||
-     27  ||                  ||  Nasty Plot      ||
-     28  ||                  ||                  ||
-     29  |+------------------++------------------+|
+     23  |+--------------------------------------+|   message box, ONE line
+     24  ||What will Gengar do?                  ||     38 columns of text
+     25  |+--------------------------------------+|
+     26  |+--------------------------------------+|   move menu, 2 x 2 grid
+     27  ||> Lick               Shadow Ball      ||     (MENU state only)
+     28  ||  Dream Eater        Nasty Plot       ||
+     29  |+--------------------------------------+|
 ```
 
-Outside the menu state the message box is the full 40 columns wide and the
-menu box is not drawn.
+Two details here come straight from the rules spec rather than from taste:
+
+- **The message box is one line.** The spec fixes a message at ASCII, one
+  line, at most **36 characters** once the names are substituted (longest real
+  case **32**). The text column is 38, so there is margin, and
+  `gen_messages.py` refuses to generate a message that would exceed 36.
+- **The move menu is a 2 x 2 grid**, with slot *k* at grid row `k[1]` and grid
+  column `k[0]`, reading `move_name_rom[{player_creature, k}]`.
+
+### What each `game_state` shows
+
+Straight from the spec's `game_state` table:
+
+| `game_state` | Name | HP panels | Move menu | Message box |
+| --- | --- | --- | --- | --- |
+| 0 | TITLE | **no** | no | yes (title text) |
+| 1 | MENU | yes | **yes** | yes (prompt) |
+| 2 | MESSAGE | yes | no | yes |
+| 3 | WIN | yes | no | yes (win message) |
+| 4 | LOSE | yes | no | yes (lose message) |
+
+The spec lists "HP bars" for WIN and LOSE, so the info panels — which carry
+the bars, the names and the numbers together — stay up for every state except
+the title screen. On TITLE the panels, the names, the HP numbers, the party
+dots and the HP bars are all suppressed, leaving background plus title text.
+`tb_hud_top` checks each of these.
 
 ### Coordinates, in logical pixels
 
@@ -142,11 +166,13 @@ menu box is not drawn.
 | Player party dots | 30–35, 17 | 240–287, 136–143 |
 | Player HP bar | — | **176–295, 145–150** |
 | Player HP numbers | 19–25, 19 | 152–207, 152–159 |
-| Message box | 0–39 (0–19 in menu), 23–29 | 0–319, 184–239 |
-| Message text | 1–38 (1–18 in menu), 24–28 | — |
-| Menu box (menu state only) | 20–39, 23–29 | 160–319, 184–239 |
-| Menu cursor arrow | 21, 24–27 | 168–175, 192–223 |
-| Menu move names | 23–34, 24–27 | 184–279, 192–223 |
+| Message box | 0–39, 23–25 | 0–319, 184–207 |
+| Message text (one line, 38 cols) | 1–38, 24 | 8–311, 192–199 |
+| Menu box (MENU state only) | 0–39, 26–29 | 0–319, 208–239 |
+| Menu cursor, slot 0 / 1 | 1 / 20, 27 | 8–15 / 160–167, 216–223 |
+| Menu cursor, slot 2 / 3 | 1 / 20, 28 | 8–15 / 160–167, 224–231 |
+| Menu move name, slot 0 / 1 | 3–14 / 22–33, 27 | 24–119 / 176–271, 216–223 |
+| Menu move name, slot 2 / 3 | 3–14 / 22–33, 28 | 24–119 / 176–271, 224–231 |
 
 ### Space left for Person 2
 
@@ -419,49 +445,62 @@ does string concatenation**.
 `space_before` puts one space in front of the token, unless it lands at the
 start of a line.
 
-**Line wrapping** is deterministic and happens at **token boundaries**: before
-starting a token the composer checks whether it still fits, and if not starts a
-new line and drops the leading space. Literals are at most 12 characters and
-the narrowest text column is 18, so a token never has to be split. (There is a
-hard-break safety path as well, which the tests show is never taken.)
+The spec fixes a message at **one line of at most 36 characters**, and the
+text column is 38, so no wrapping is needed in practice. The composer keeps a
+deterministic token-boundary wrap as a safety net — before starting a token it
+checks whether the token still fits — but with the generator enforcing the
+36-character limit it never triggers, and the tests confirm the message box's
+bottom border stays intact for every `msg_id`.
 
 #### Message ID mapping
 
-IDs **0–16 are copied verbatim** from the `localparam` block in
-`FSM_Verilog/main_fsm.v` — Person 1's list is authoritative. Only the English
-wording is ours.
+These are **the rules spec's section 8 table**, verbatim — IDs, constant names
+and English wording. Nothing here is invented, and `tb_hud_top` asserts the
+exact rendered text for a sample of them.
 
-| id | `main_fsm` name | Renders as (arg_a = Gengar, arg_b = Shadow Ball) |
-| --- | --- | --- |
-| 0 | `MSG_NONE` | *(blank)* |
-| 1 | `MSG_TITLE` | `VERI-LARP! Press SELECT!` |
-| 2 | `MSG_ENEMY_SENDS` | `Enemy sent out Gengar!` |
-| 3 | `MSG_PLAYER_SENDS` | `Go! Gengar!` |
-| 4 | `MSG_MENU_PROMPT` | `What will Gengar do?` |
-| 5 | `MSG_PLAYER_USED` | `Gengar used Shadow Ball!` |
-| 6 | `MSG_ENEMY_USED` | `Enemy Gengar used Shadow Ball!` |
-| 7 | `MSG_PLAYER_MISSED` | `Gengar missed!` |
-| 8 | `MSG_ENEMY_MISSED` | `Enemy Gengar missed!` |
-| 9 | `MSG_PLAYER_ATK_UP` | `Gengar attack rose!` |
-| 10 | `MSG_ENEMY_ATK_UP` | `Enemy Gengar attack rose!` |
-| 11 | `MSG_PLAYER_ATK_MAX` | `Gengar attack maxed out!` |
-| 12 | `MSG_ENEMY_ATK_MAX` | `Enemy Gengar attack maxed out!` |
-| 13 | `MSG_PLAYER_FAINTED` | `Gengar fainted!` |
-| 14 | `MSG_ENEMY_FAINTED` | `Enemy Gengar fainted!` |
-| 15 | `MSG_WIN` | `You won the battle!` |
-| 16 | `MSG_LOSE` | `You lost the battle...` |
-| **17** | **`MSG_PLAYER_WITHDRAW`** *(provisional)* | `Come back, Gengar!` |
-| **18** | **`MSG_ENEMY_WITHDRAW`** *(provisional)* | `Enemy withdrew Gengar!` |
-| any other | — | `...` (safe fallback) |
+| id | Constant | Renders as (arg_a = Gengar, arg_b = Shadow Ball) | arg_a |
+| --- | --- | --- | --- |
+| 0 | `MSG_NONE` | *(blank)* | — |
+| 1 | `MSG_TITLE` | `Press SELECT to start` | — |
+| 2 | `MSG_ENEMY_SENDS` | `Foe sends out Gengar!` | enemy |
+| 3 | `MSG_PLAYER_SENDS` | `Go! Gengar!` | player |
+| 4 | `MSG_MENU_PROMPT` | `What will Gengar do?` | player |
+| 5 | `MSG_PLAYER_USED` | `Gengar used Shadow Ball!` | player |
+| 6 | `MSG_ENEMY_USED` | `Foe Gengar used Shadow Ball!` | enemy |
+| 7 | `MSG_PLAYER_MISSED` | `Gengar's attack missed!` | player |
+| 8 | `MSG_ENEMY_MISSED` | `Foe Gengar's attack missed!` | enemy |
+| 9 | `MSG_PLAYER_ATK_UP` | `Gengar's Attack rose!` | player |
+| 10 | `MSG_ENEMY_ATK_UP` | `Foe Gengar's Attack rose!` | enemy |
+| 11 | `MSG_PLAYER_ATK_MAX` | `Gengar's Attack is maxed!` | player |
+| 12 | `MSG_ENEMY_ATK_MAX` | `Foe Gengar's Attack is maxed!` | enemy |
+| 13 | `MSG_PLAYER_FAINTED` | `Gengar fainted!` | player |
+| 14 | `MSG_ENEMY_FAINTED` | `Foe Gengar fainted!` | enemy |
+| 15 | `MSG_WIN` | `You won the battle!` | — |
+| 16 | `MSG_LOSE` | `You lost the battle...` | — |
+| 17 | `MSG_RESTART` | `Press SELECT to play again` | — |
+| 18–31 | *reserved, base game* | `...` | — |
+| 32–63 | *reserved, extras* | `...` | — |
 
-**IDs 17 and 18 do not exist in `main_fsm.v` yet.** They are the
-creature-switch messages asked for in Phase 4, parked at the first two free
-codes so that adding them is a one-line change in `main_fsm.v` and **nothing**
-in the renderer. Every undefined code in the whole 6-bit space renders `...`
-rather than garbage — verified in `tb_hud_top`.
+**The reserved ranges are left alone.** IDs 18–31 are reserved by the spec for
+more base-game messages and 32–63 for the extras (a "super effective" message
+for type advantages, say). This subsystem does not squat on any of them: all
+46 render the safe `...` fallback today, and `tb_hud_top` checks every single
+one. When Person 1 defines one it is two lines in `scripts/gen_messages.py`
+and **nothing at all** in the renderer.
 
-Note that IDs 2 and 3 already *are* switch-in messages, so switching is
-visible today without any FSM change.
+**The 36-character rule is enforced at build time.** `gen_messages.py`
+computes each message's rendered length using the longest creature name
+(`Lickitung`, 9) and the longest move name (`Destiny Bond`, 12) and refuses to
+generate if any exceeds 36. It currently reports:
+
+```
+longest rendered message: 32 chars (limit 36) -- MSG_ENEMY_USED
+```
+
+which matches the spec's own "the longest case is 32". So a reworded message
+can never silently overflow the box. Names are inserted at their true length —
+`name_rom` returns a length alongside each character, so trailing spaces are
+trimmed exactly as the spec requires.
 
 ### 4.13 `party_indicators`, `party_from_faints`
 
@@ -475,6 +514,12 @@ pixel and inherits the text colour automatically.
 | `active_slot` | 3 | which creature is out |
 | `team_size` | 3 | 3–6 |
 | `slot` | 3 | which indicator is being asked about |
+
+Creature switching is visible through the spec's own messages: `MSG_ENEMY_SENDS`
+(2) and `MSG_PLAYER_SENDS` (3) are the switch-in lines, and the party dots and
+the names, HP bars and move menu all follow the active creature automatically —
+`tb_hud_top` checks that changing `p_id` changes both the displayed name and
+all four move names.
 
 `party_from_faints` is an **adapter, not a game rule**. `main_fsm` does not
 publish `alive_player` / `alive_enemy` yet — it publishes `p_faint_count` /
@@ -499,11 +544,11 @@ Passes, in order:
 | --- | --- | --- |
 | `P_IDLE` | — | waits for `frame_start`, takes the snapshot |
 | `P_BG` | 1200 | every cell: panel frames, the `HP` labels, blanks elsewhere (this also erases the previous message, so no stale text survives) |
-| `P_ENAME` / `P_PNAME` | 9 each | creature names |
+| `P_ENAME` / `P_PNAME` | 9 each | creature names (skipped on TITLE) |
 | `P_EHPN` / `P_PHPN` | 7 each | `"cur/max"` HP numbers |
 | `P_EPARTY` / `P_PPARTY` | 6 each | party dots |
-| `P_MENU` | 52 | four move names + the cursor arrow (menu state only) |
-| `P_MSG` | ~30 | the battle message, token by token, with wrapping |
+| `P_MENU` | 52 | four move names in a 2 x 2 grid + the cursor arrow (MENU only) |
+| `P_MSG` | ~30 | the battle message, token by token |
 | **total** | **≈ 1320** | 13.2 µs at 100 MHz |
 
 ### 4.15 `hud_top` — everything together
@@ -636,16 +681,18 @@ hud_top u_hud (
     .hud_x(hud_x), .hud_y(hud_y), .hud_busy());
 ```
 
-**Two things to agree with Person 1:**
+**One thing to agree with Person 1:** **reset moves from BTNU to BTNR**, so
+BTNU is free for the menu cursor. That is a change in the *integration top
+level*, not in `main_fsm.v`.
 
-1. **Reset moves from BTNU to BTNR**, so BTNU is free for the menu cursor.
-   This is a change in the *integration top level*, not in `main_fsm.v`.
-2. Adding `MSG_PLAYER_WITHDRAW = 17` and `MSG_ENEMY_WITHDRAW = 18` to the
-   `localparam` list would light up the two switch messages already
-   implemented here. Optional — switching is already visible via IDs 2 and 3.
+Two optional improvements, neither of which blocks anything:
 
-Publishing a real `alive_player` / `alive_enemy` vector would let us delete
-`party_from_faints`, but nothing is blocked without it.
+- Publishing a real `alive_player` / `alive_enemy` vector would let us delete
+  `party_from_faints`.
+- `main_fsm.v`'s current `localparam` list stops at `MSG_LOSE = 16`. The spec
+  also defines `MSG_RESTART = 17` (`Press SELECT to play again`), which this
+  subsystem already renders — the FSM just needs to emit it on the WIN/LOSE
+  screens for it to appear.
 
 ### 6.2 With Person 2's VGA compositor
 
@@ -718,7 +765,7 @@ message ID as it renders.
 | `tb_hp_numbers` | double dabble **exhaustively over all 256 values**; `"23/40"` style output for 0, 1, 9, 10, 23, 40, 99, 100, 255 and every real max-HP; leading-zero suppression; clamping; `hp_max == 0` |
 | `tb_hp_bar` | fill length against a software `floor(hp*118/hp_max)` for many values; colour thresholds **exactly** at 50 % and 20 %; zero and full HP; clamping; no division by zero; fill+empty tile the track with no overlap; a 1-pixel frame; nothing drawn outside the widget; reset |
 | `tb_party_indicators` | all four glyph states; a fainted creature never shows as active; team sizes 3–6; the faint-count adapter against `main_fsm`'s slot-order rule |
-| `tb_hud_top` | names, HP numbers and party dots in the right cells; the cursor arrow for **all four** positions; move names following the active creature; **every `msg_id` 0–20** rendering inside the box; unknown IDs falling back safely; dynamic creature/move substitution; stale digits erased; layer priority (text over bar over plate); `hud_on` low outside the screen |
+| `tb_hud_top` | names, HP numbers and party dots in the right cells; the cursor arrow at **all four** 2 x 2 grid positions; move names following the active creature; **every `msg_id` 0–63** rendering inside the box, with the spec's exact wording asserted and all 46 reserved IDs falling back to `...`; the 32-character worst case fitting on one line; all five `game_state` layouts (TITLE hides the panels, only MENU shows the menu); dynamic creature/move substitution; stale digits erased; layer priority (text over bar over plate); `hud_on` low outside the screen |
 | `tb_hud_demo_top` | end-to-end 100 MHz → VGA: 800×525 timing and sync polarity; one `frame_start` per frame; **the repaint fits inside vertical blanking, with the margin measured**; pixel-exact alignment over 2 150 400 pixels; the HUD claims pixels only inside its panels; a real button press moving the arrow through the whole chain |
 
 ### Results, as actually run
@@ -806,14 +853,17 @@ selected field.
 | 11 / 12 | active player / enemy slot | `SW[2:0]` |
 | 13 | team size (3–6) | `SW[2:0]` |
 
-`SW[12]` switches between the message state (full-width message box) and the
-menu state. **BTNU/BTND** move the cursor, **BTNL** is back.
+`SW[14:12]` selects `game_state` — 0 TITLE, 1 MENU, 2 MESSAGE, 3 WIN,
+4 LOSE — so all five of the spec's screen layouts can be shown by hand.
+**BTNU/BTND** move the cursor, **BTNL** is back.
 
 Things worth demonstrating: drop player HP through 50 % and 20 % and watch the
 bar change colour; set HP to 0 and see the bar empty and the numbers read
-`0/200`; step `msg_id` through 1–18; change the creature id and watch the move
-menu and the name change together; clear bits of the alive mask and watch the
-party dots change.
+`0/200`; step `msg_id` through 1–17 and then into the reserved range to see the
+`...` fallback; change the creature id and watch the 2 x 2 move menu and the
+name change together; clear bits of the alive mask and watch the party dots
+change; sweep `SW[14:12]` through all five `game_state` values and watch the
+panels disappear on TITLE and the menu appear only on MENU.
 
 > `btn_led_test_top` and `hud_demo_top` are **demonstration tops only**. They
 > do not replace `FSM_Verilog/fpga_view.v` or any production top level.
@@ -887,7 +937,6 @@ domain throughout.
 | `frame_start` (start of vblank) | Person 2 | not delivered | `demo/vga_sync_640x480.v` generates it for the demo |
 | A VGA compositor | Person 2 | not delivered | the demo paints a flat stand-in colour outside the HUD |
 | `alive_player` / `alive_enemy` | Person 1 | not published | `party_from_faints` derives them from the faint counters |
-| `msg_id` 17/18 for switching | Person 1 | not defined | provisional IDs, documented; IDs 2/3 already show switch-ins |
 | Agreement to move reset to BTNR | Person 1 | not agreed | the demo tops already use BTNR |
 
 > **This branch is one commit behind `origin/main`.** It was branched from
@@ -915,12 +964,13 @@ domain throughout.
 - **Pixel clock is 25.00 MHz, not 25.175 MHz** (a 1-in-4 enable off 100 MHz,
   0.7 % slow). Every monitor tolerates this, and it keeps the design in one
   clock domain. Use an MMCM if an exact rate is wanted.
-- **Line wrapping is at token boundaries only**, not greedy per-word inside a
-  literal. With literals capped at 12 characters and the narrowest column 18,
-  no token ever has to be split, so the result is identical to word wrapping
-  for every message in the table.
-- **Message capacity**: 6 tokens per message, 5 lines of text, literals up to
-  12 characters. The longest message currently uses 5 tokens and 1–2 lines.
+- **Messages are one line**, as the spec requires. The composer still carries
+  its token-boundary wrap logic as a safety net, but with every message
+  checked at build time against the 36-character limit and a 38-column text
+  area, it never triggers. `tb_hud_top` confirms the message box's bottom
+  border is intact for every `msg_id` from 0 to 63.
+- **Message capacity**: 6 tokens per message, literals up to 12 characters.
+  The longest message currently uses 5 tokens and renders to 32 characters.
 - **`hp_max` above 255 is not representable** — `main_fsm` uses 8-bit HP, and
   `FSM_Verilog/stats_rom.v` caps Wobbuffet at 255 (the root `stats_rom.v` says
   256, which would wrap to 0 in 8 bits). `HP_W` is a parameter throughout, so

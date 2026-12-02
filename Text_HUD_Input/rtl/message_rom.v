@@ -47,117 +47,113 @@ module message_rom(
             6'd0 : begin case (tok_idx)   // MSG_NONE : (blank)
                 default: kind = KIND_END;
             endcase end
-            6'd1 : begin case (tok_idx)   // MSG_TITLE : VERI-LARP! Press SELECT!
-                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd1 ; end  // "VERI-LARP!"
-                3'd1: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd2 ; end  // "Press"
-                3'd2: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd3 ; end  // "SELECT!"
+            6'd1 : begin case (tok_idx)   // MSG_TITLE : Press SELECT to start
+                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd1 ; end  // "Press SELECT"
+                3'd1: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd2 ; end  // "to start"
                 default: kind = KIND_END;
             endcase end
-            6'd2 : begin case (tok_idx)   // MSG_ENEMY_SENDS : Enemy sent out {mon}!
-                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd4 ; end  // "Enemy sent"
-                3'd1: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd5 ; end  // "out"
+            6'd2 : begin case (tok_idx)   // MSG_ENEMY_SENDS : Foe sends out {mon}!
+                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd3 ; end  // "Foe sends"
+                3'd1: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd4 ; end  // "out"
                 3'd2: begin kind = KIND_MON ; space_before = 1'b1; str_id = 5'd0 ; end
-                3'd3: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd6 ; end  // "!"
+                3'd3: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd5 ; end  // "!"
                 default: kind = KIND_END;
             endcase end
             6'd3 : begin case (tok_idx)   // MSG_PLAYER_SENDS : Go! {mon}!
-                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd7 ; end  // "Go!"
+                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd6 ; end  // "Go!"
                 3'd1: begin kind = KIND_MON ; space_before = 1'b1; str_id = 5'd0 ; end
-                3'd2: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd6 ; end  // "!"
+                3'd2: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd5 ; end  // "!"
                 default: kind = KIND_END;
             endcase end
             6'd4 : begin case (tok_idx)   // MSG_MENU_PROMPT : What will {mon} do?
-                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd8 ; end  // "What will"
+                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd7 ; end  // "What will"
                 3'd1: begin kind = KIND_MON ; space_before = 1'b1; str_id = 5'd0 ; end
-                3'd2: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd9 ; end  // "do?"
+                3'd2: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd8 ; end  // "do?"
                 default: kind = KIND_END;
             endcase end
             6'd5 : begin case (tok_idx)   // MSG_PLAYER_USED : {mon} used {move}!
                 3'd0: begin kind = KIND_MON ; space_before = 1'b0; str_id = 5'd0 ; end
-                3'd1: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd10; end  // "used"
+                3'd1: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd9 ; end  // "used"
                 3'd2: begin kind = KIND_MOVE; space_before = 1'b1; str_id = 5'd0 ; end
-                3'd3: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd6 ; end  // "!"
+                3'd3: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd5 ; end  // "!"
                 default: kind = KIND_END;
             endcase end
-            6'd6 : begin case (tok_idx)   // MSG_ENEMY_USED : Enemy {mon} used {move}!
-                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd11; end  // "Enemy"
+            6'd6 : begin case (tok_idx)   // MSG_ENEMY_USED : Foe {mon} used {move}!
+                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd10; end  // "Foe"
                 3'd1: begin kind = KIND_MON ; space_before = 1'b1; str_id = 5'd0 ; end
-                3'd2: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd10; end  // "used"
+                3'd2: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd9 ; end  // "used"
                 3'd3: begin kind = KIND_MOVE; space_before = 1'b1; str_id = 5'd0 ; end
-                3'd4: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd6 ; end  // "!"
+                3'd4: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd5 ; end  // "!"
                 default: kind = KIND_END;
             endcase end
-            6'd7 : begin case (tok_idx)   // MSG_PLAYER_MISSED : {mon} missed!
+            6'd7 : begin case (tok_idx)   // MSG_PLAYER_MISSED : {mon}'s attack missed!
                 3'd0: begin kind = KIND_MON ; space_before = 1'b0; str_id = 5'd0 ; end
-                3'd1: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd12; end  // "missed!"
-                default: kind = KIND_END;
-            endcase end
-            6'd8 : begin case (tok_idx)   // MSG_ENEMY_MISSED : Enemy {mon} missed!
-                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd11; end  // "Enemy"
-                3'd1: begin kind = KIND_MON ; space_before = 1'b1; str_id = 5'd0 ; end
+                3'd1: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd11; end  // "'s attack"
                 3'd2: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd12; end  // "missed!"
                 default: kind = KIND_END;
             endcase end
-            6'd9 : begin case (tok_idx)   // MSG_PLAYER_ATK_UP : {mon} attack rose!
-                3'd0: begin kind = KIND_MON ; space_before = 1'b0; str_id = 5'd0 ; end
-                3'd1: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd13; end  // "attack rose!"
-                default: kind = KIND_END;
-            endcase end
-            6'd10: begin case (tok_idx)   // MSG_ENEMY_ATK_UP : Enemy {mon} attack rose!
-                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd11; end  // "Enemy"
+            6'd8 : begin case (tok_idx)   // MSG_ENEMY_MISSED : Foe {mon}'s attack missed!
+                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd10; end  // "Foe"
                 3'd1: begin kind = KIND_MON ; space_before = 1'b1; str_id = 5'd0 ; end
-                3'd2: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd13; end  // "attack rose!"
+                3'd2: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd11; end  // "'s attack"
+                3'd3: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd12; end  // "missed!"
                 default: kind = KIND_END;
             endcase end
-            6'd11: begin case (tok_idx)   // MSG_PLAYER_ATK_MAX : {mon} attack maxed out!
+            6'd9 : begin case (tok_idx)   // MSG_PLAYER_ATK_UP : {mon}'s Attack rose!
                 3'd0: begin kind = KIND_MON ; space_before = 1'b0; str_id = 5'd0 ; end
-                3'd1: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd14; end  // "attack maxed"
-                3'd2: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd15; end  // "out!"
+                3'd1: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd13; end  // "'s Attack"
+                3'd2: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd14; end  // "rose!"
                 default: kind = KIND_END;
             endcase end
-            6'd12: begin case (tok_idx)   // MSG_ENEMY_ATK_MAX : Enemy {mon} attack maxed out!
-                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd11; end  // "Enemy"
+            6'd10: begin case (tok_idx)   // MSG_ENEMY_ATK_UP : Foe {mon}'s Attack rose!
+                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd10; end  // "Foe"
                 3'd1: begin kind = KIND_MON ; space_before = 1'b1; str_id = 5'd0 ; end
-                3'd2: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd14; end  // "attack maxed"
-                3'd3: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd15; end  // "out!"
+                3'd2: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd13; end  // "'s Attack"
+                3'd3: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd14; end  // "rose!"
+                default: kind = KIND_END;
+            endcase end
+            6'd11: begin case (tok_idx)   // MSG_PLAYER_ATK_MAX : {mon}'s Attack is maxed!
+                3'd0: begin kind = KIND_MON ; space_before = 1'b0; str_id = 5'd0 ; end
+                3'd1: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd15; end  // "'s Attack is"
+                3'd2: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd16; end  // "maxed!"
+                default: kind = KIND_END;
+            endcase end
+            6'd12: begin case (tok_idx)   // MSG_ENEMY_ATK_MAX : Foe {mon}'s Attack is maxed!
+                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd10; end  // "Foe"
+                3'd1: begin kind = KIND_MON ; space_before = 1'b1; str_id = 5'd0 ; end
+                3'd2: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd15; end  // "'s Attack is"
+                3'd3: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd16; end  // "maxed!"
                 default: kind = KIND_END;
             endcase end
             6'd13: begin case (tok_idx)   // MSG_PLAYER_FAINTED : {mon} fainted!
                 3'd0: begin kind = KIND_MON ; space_before = 1'b0; str_id = 5'd0 ; end
-                3'd1: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd16; end  // "fainted!"
+                3'd1: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd17; end  // "fainted!"
                 default: kind = KIND_END;
             endcase end
-            6'd14: begin case (tok_idx)   // MSG_ENEMY_FAINTED : Enemy {mon} fainted!
-                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd11; end  // "Enemy"
+            6'd14: begin case (tok_idx)   // MSG_ENEMY_FAINTED : Foe {mon} fainted!
+                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd10; end  // "Foe"
                 3'd1: begin kind = KIND_MON ; space_before = 1'b1; str_id = 5'd0 ; end
-                3'd2: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd16; end  // "fainted!"
+                3'd2: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd17; end  // "fainted!"
                 default: kind = KIND_END;
             endcase end
             6'd15: begin case (tok_idx)   // MSG_WIN : You won the battle!
-                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd17; end  // "You won the"
-                3'd1: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd18; end  // "battle!"
+                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd18; end  // "You won the"
+                3'd1: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd19; end  // "battle!"
                 default: kind = KIND_END;
             endcase end
             6'd16: begin case (tok_idx)   // MSG_LOSE : You lost the battle...
-                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd19; end  // "You lost the"
-                3'd1: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd20; end  // "battle..."
+                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd20; end  // "You lost the"
+                3'd1: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd21; end  // "battle..."
                 default: kind = KIND_END;
             endcase end
-            6'd17: begin case (tok_idx)   // MSG_PLAYER_WITHDRAW : Come back, {mon}!
-                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd21; end  // "Come back,"
-                3'd1: begin kind = KIND_MON ; space_before = 1'b1; str_id = 5'd0 ; end
-                3'd2: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd6 ; end  // "!"
-                default: kind = KIND_END;
-            endcase end
-            6'd18: begin case (tok_idx)   // MSG_ENEMY_WITHDRAW : Enemy withdrew {mon}!
-                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd11; end  // "Enemy"
-                3'd1: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd22; end  // "withdrew"
-                3'd2: begin kind = KIND_MON ; space_before = 1'b1; str_id = 5'd0 ; end
-                3'd3: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd6 ; end  // "!"
+            6'd17: begin case (tok_idx)   // MSG_RESTART : Press SELECT to play again
+                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd1 ; end  // "Press SELECT"
+                3'd1: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd22; end  // "to play"
+                3'd2: begin kind = KIND_LIT ; space_before = 1'b1; str_id = 5'd23; end  // "again"
                 default: kind = KIND_END;
             endcase end
             default: begin case (tok_idx)   // unknown msg_id -> safe fallback
-                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd23; end  // "..."
+                3'd0: begin kind = KIND_LIT ; space_before = 1'b0; str_id = 5'd24; end  // "..."
                 default: kind = KIND_END;
             endcase end
         endcase

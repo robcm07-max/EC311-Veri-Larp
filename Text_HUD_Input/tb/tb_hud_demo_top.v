@@ -25,7 +25,7 @@ module tb_hud_demo_top;
     reg CLK100MHZ = 1'b0;
     always #5 CLK100MHZ = ~CLK100MHZ;          // 100 MHz
 
-    reg [15:0] SW = 16'h1000;                  // SW[12] = menu mode
+    reg [15:0] SW = 16'h1000;                  // SW[14:12] = game_state = 1 (MENU)
     reg BTNU = 0, BTND = 0, BTNC = 0, BTNL = 0, BTNR = 1;
 
     wire [15:0] LED;
@@ -154,15 +154,17 @@ module tb_hud_demo_top;
         begin in_player_panel = (px >= 136) && (px < 312) &&
                                 (py >= 128) && (py < 168); end
     endfunction
+    // message box: cols 0..39, rows 23..25  (one line of text)
     function in_msg_box;
         input [8:0] px, py;
         begin in_msg_box = (px >= 0) && (px < 320) &&
-                           (py >= 184) && (py < 240); end
+                           (py >= 184) && (py < 208); end
     endfunction
+    // 2 x 2 move grid: cols 0..39, rows 26..29, MENU state only
     function in_menu_box;
         input [8:0] px, py;
-        begin in_menu_box = (px >= 160) && (px < 320) &&
-                            (py >= 184) && (py < 240); end
+        begin in_menu_box = (px >= 0) && (px < 320) &&
+                            (py >= 208) && (py < 240); end
     endfunction
 
     task wait_frames;
@@ -279,12 +281,14 @@ module tb_hud_demo_top;
 
         // and the arrow really moved in the character screen
         wait_frames(2);
-        if (dut.u_hud.u_buffer.mem[25 * 40 + 21] !== 8'h10) begin
-            $display("FAIL: the arrow did not move to menu row 1 (cell holds 0x%02X)",
-                     dut.u_hud.u_buffer.mem[25 * 40 + 21]);
+        // slot 1 of the 2 x 2 grid is grid row 0, right column:
+        // character row 27, cursor column 1 + 19 = 20
+        if (dut.u_hud.u_buffer.mem[27 * 40 + 20] !== 8'h10) begin
+            $display("FAIL: the arrow did not move to menu slot 1 (cell holds 0x%02X)",
+                     dut.u_hud.u_buffer.mem[27 * 40 + 20]);
             errors = errors + 1;
         end else begin
-            $display("  ok : the arrow glyph moved to menu row 1 on screen");
+            $display("  ok : the arrow glyph moved to menu slot 1 on screen");
         end
 
         if (errors == 0) $display("tb_hud_demo_top: PASS");
